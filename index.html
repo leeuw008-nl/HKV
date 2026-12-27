@@ -130,7 +130,7 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
 'use strict';
 
 // Nederlands Rijksdriehoeksstelsel (RD New)
-proj4.defs('EPSG:28992', '+proj=sterea +lat_0=52.15616055555555 +lon_0=5.38763888888889 +k=0.9999079 +x_0=155000 +y_0=463000 +ellps=bessel +towgs84=565.4171,50.3319,465.5524,0,0,0,0 +units=m +no_defs');
+proj4.defs('EPSG:28992', '+proj=sterea +lat_0=52.15616055555555 +lon_0=5.38763888888889 +k=0.9999079 +x_0=155000 +y_0=463000 +ellps=bessel +towgs84=565.4171,50.3319,465.5524,-0.409857330322398,0.35991321324334,-1.86849107376736,4.07719999999999 +units=m +no_defs');
 ol.proj.proj4.register(proj4);
 const rdProjection = ol.proj.get('EPSG:28992');
 rdProjection.setExtent([-7000, 289000, 300000, 629000]);
@@ -169,13 +169,19 @@ const services = {
   '2024': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_2024/MapServer'
 };
 
-// ArcGIS WMTS (default028mm) en OSM zijn beide EPSG:3857. Gebruik die als
-// kaartprojectie; RD wordt alleen gebruikt voor coördinaatweergave/opslag.
-const centerMap = ol.proj.fromLonLat([6.4200, 52.5185]);
-
-// View in EPSG:3857: OSM en historische WMTS vallen dan 1-op-1 samen.
+// Historische ArcGIS-WMTS is EPSG:28992 (RD), met eigen tegelraster:
+const centerRD = proj4('EPSG:4326', 'EPSG:28992', [6.4200, 52.5185]);
+const resolutions = [3251.206502413005,1625.6032512065026,812.8016256032513,406.40081280162565,203.20040640081282,101.60020320040641,50.800101600203206,25.400050800101603,12.700025400050801,6.350012700025401,3.1750063500127004,1.5875031750063502,0.7937515875031751,0.39687579375158755];
+// Online (GitHub Pages) OSM, lokaal file:// PDOK-BRT in RD (OSM eist Referer).
+const isLocalFile = location.protocol === 'file:';
 const baseLayer = new ol.layer.Tile({
-  source: new ol.source.OSM(),
+  source: isLocalFile ? new ol.source.XYZ({
+    url: 'https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:28992/{z}/{x}/{y}.png',
+    attributions: 'Kaartgegevens &copy; <a href="https://www.kadaster.nl">Kadaster</a> / PDOK',
+    projection: rdProjection,
+    tileGrid: new ol.tilegrid.TileGrid({ origin: [-285401.92, 903401.92], resolutions: [3440.64,1720.32,860.16,430.08,215.04,107.52,53.76,26.88,13.44,6.72,3.36,1.68,0.84,0.42,0.21], tileSize: 256 }),
+    maxZoom: 19
+  }) : new ol.source.OSM(),
   opacity: 1
 });
 const historicalLayer = new ol.layer.Tile({ opacity: 0.82, visible: false });
@@ -207,10 +213,11 @@ const map = new ol.Map({
   target: 'map',
   layers: [baseLayer, historicalLayer, markerLayer, selectedLayer],
   view: new ol.View({
-    projection: 'EPSG:3857',
-    center: centerMap,
-    zoom: 13,
-    maxZoom: 19
+    projection: rdProjection,
+    center: centerRD,
+    resolutions: resolutions,
+    resolution: resolutions[7],
+    constrainResolution: true
   }),
   controls: ol.control.defaults.defaults().extend([new ol.control.FullScreen({
     tipLabel: 'Volledig scherm',
@@ -263,7 +270,7 @@ async function setYear(year) {
       style: 'default'
     });
     if (!options) throw new Error('De WMTS-laag of het tegelraster is niet gevonden.');
-    // NIET overschrijven: capabilities geven EPSG:3857, dat is correct.
+    options.projection = rdProjection; // service is RD (28992)
     options.crossOrigin = 'anonymous';
     historicalLayer.setSource(new ol.source.WMTS(options));
     historicalLayer.setOpacity(Number(document.getElementById('opacity').value) / 100);
@@ -282,10 +289,9 @@ function lonLatToRD(lon, lat) {
   return proj4('EPSG:4326', 'EPSG:28992', [lon, lat]);
 }
 function lonLatToMap(lon, lat) { return ol.proj.fromLonLat([lon, lat]); }
-function showCoordinates(coordinate) { // coordinate = EPSG:3857 (kaart)
-  const lonLat = ol.proj.toLonLat(coordinate);
-  const rd = lonLatToRD(lonLat[0], lonLat[1]);
-  const x = rd[0], y = rd[1];
+function showCoordinates(coordinate) { // coordinate = RD
+  const lonLat = rdToLonLat(coordinate[0], coordinate[1]);
+  const x = coordinate[0], y = coordinate[1];
   const lon = lonLat[0], lat = lonLat[1];
   selected = { x, y, lat, lon };
   document.getElementById('coordinates').innerHTML =
@@ -331,8 +337,8 @@ document.getElementById('opacityFullscreen').addEventListener('input', function(
 document.getElementById('myLocation').addEventListener('click', function() {
   if (!navigator.geolocation) { alert('GPS niet beschikbaar.'); return; }
   navigator.geolocation.getCurrentPosition(function(position) {
-    const coordinate = lonLatToMap(position.coords.longitude, position.coords.latitude);
-    map.getView().animate({ center: coordinate, zoom: 17, duration: 500 });
+    const coordinate = lonLatToRD(position.coords.longitude, position.coords.latitude);
+    map.getView().animate({ center: coordinate, resolution: resolutions[10], duration: 500 });
     showCoordinates(coordinate);
   }, function(error) {
     alert('GPS-fout: ' + error.message);
@@ -374,7 +380,7 @@ function drawNotes() {
   const notes = getNotes();
   box.innerHTML = '';
   notes.forEach(function(note, index) {
-    const coordinate = lonLatToMap(note.lon, note.lat);
+    const coordinate = lonLatToRD(note.lon, note.lat);
     const feature = new ol.Feature(new ol.geom.Point(coordinate));
     feature.set('noteIndex', index);
     markerSource.addFeature(feature);
@@ -395,9 +401,9 @@ function drawNotes() {
 function showNote(index) {
   const note = getNotes()[index];
   if (!note) return;
-  const coordinate = lonLatToMap(note.lon, note.lat);
+  const coordinate = lonLatToRD(note.lon, note.lat);
   // Vaste, sterke vergroting bij het openen van een opgeslagen markering.
-  map.getView().animate({ center: coordinate, zoom: 18, duration: 600 });
+  map.getView().animate({ center: coordinate, resolution: resolutions[12], duration: 600 });
   selected = { x: Number(note.x), y: Number(note.y), lat: Number(note.lat), lon: Number(note.lon) };
   selectedSource.clear();
   selectedSource.addFeature(new ol.Feature(new ol.geom.Point(coordinate)));
