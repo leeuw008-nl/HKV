@@ -118,6 +118,7 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
   <button class="secondary" id="importShifts">Importeren</button>
   <input type="file" id="importShiftFile" accept=".json,application/json,text/plain" style="display:none">
   <span id="shiftStatus" class="small"></span>
+  <input id="rceApiKey" placeholder="RCE apiKey (eenmalig)" style="display:none;min-width:260px">
   <button class="secondary" id="minuutBlad" style="display:none">Minuutplanblad ophalen (kaartmidden)</button>
 </div>
 <div id="minuutInfo" class="small" style="display:none;background:#fff8e6;border:1px solid #d8b25a;padding:8px;white-space:pre-wrap;word-break:break-all"></div>
@@ -377,23 +378,10 @@ function tryLoadImage(urls){
 function memorixCandidates(uuid){
   return [
     'https://images.memorix.nl/rce/download/fullsize/'+uuid+'.jpg',
+    'https://images.memorix.nl/rce/iiif/'+uuid+'/full/2500,/0/default.jpg',
     'https://images.memorix.nl/rce/thumb/2500x2500/'+uuid+'.jpg',
-    'https://images.memorix.nl/rce/thumb/1600x1600/'+uuid+'.jpg',
-    'https://images.memorix.nl/rce/thumb/1000x1000/'+uuid+'.jpg'
+    'https://images.memorix.nl/rce/thumb/1600x1600/'+uuid+'.jpg'
   ];
-}
-async function minuutWmsLayers(){
-  try{
-    const r=await fetch('https://services.rce.geovoorziening.nl/misc/wms?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0');
-    const xml=await r.text();
-    const doc=new DOMParser().parseFromString(xml,'text/xml');
-    const names=[];
-    doc.querySelectorAll('Layer').forEach(function(l){
-      const n=l.querySelector(':scope > Name');
-      if(n&&/minuut/i.test(n.textContent))names.push(n.textContent.trim());
-    });
-    return names.length?names.join(', '):'(geen minuut-laag)';
-  }catch(e){return 'WMS-capabilities fout: '+e.message;}
 }
 async function minuutplanAt(coord){
   showMinuutInfo('Minuutplanblad ophalen...');
@@ -431,7 +419,7 @@ async function minuutplanAt(coord){
       if(anyUrl)msg+='\nURL in eigenschappen: '+anyUrl;
       showMinuutInfo(msg);
       const corrCode=codeMatch?MINUUT_CORR[codeMatch[0]]:null;
-      let recUuid=props.UUID||null, extent=bestExtent;
+      let recUuid=props.UUID||null;
       if(corrCode){
         try{
           const u='https://services.rce.geovoorziening.nl/misc/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=Minuutplanbegrenzingen&OUTPUTFORMAT=application/json&CQL_FILTER='+encodeURIComponent("CODE='"+corrCode+"'");
@@ -441,22 +429,33 @@ async function minuutplanAt(coord){
         }catch(e){}
       }
       let report=msg+'\n\nBlad: '+(corrCode||(codeMatch?codeMatch[0]:'?'))+' record-UUID: '+recUuid;
-      report+='\nRCE-WMS minuut-lagen: '+await minuutWmsLayers();
-      showMinuutInfo(report+'\nScan zoeken...');
-      let mediaUuid=null;
+      const keyEl=document.getElementById('rceApiKey');
+      keyEl.style.display='';
+      if(!keyEl.value)keyEl.value=localStorage.getItem('rceApiKey')||'';
+      const apiKey=keyEl.value.trim();
+      if(!apiKey){
+        showMinuutInfo(report+'\n\nNog een apiKey nodig (eenmalig):\n1. Open https://beeldbank.cultureelerfgoed.nl/rce-mediabank/detail/'+recUuid+'\n2. Druk F12, tab Netwerk/Network, ververs de pagina\n3. Zoek een verzoek naar webservices.memorix.nl/mediabank/media en kopieer de waarde achter apiKey=\n4. Plak die in het veld RCE apiKey boven de kaart en klik opnieuw op de kaart');
+        return;
+      }
+      localStorage.setItem('rceApiKey',apiKey);
+      let assetUuids=[];
       try{
-        const html=await (await fetch('https://beeldbank.cultureelerfgoed.nl/rce-mediabank/detail/'+recUuid)).text();
-        const m=html.match(/\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
-        if(m)mediaUuid=m[1];
-        report+='\nDetailpagina gelezen, media-UUID: '+(mediaUuid||'niet gevonden');
-      }catch(e){report+='\nDetailpagina lezen mislukt: '+e.message;}
+        const apiUrl='https://webservices.memorix.nl/mediabank/media/'+recUuid+'?apiKey='+encodeURIComponent(apiKey);
+        const res=await fetch(apiUrl);
+        const txt=await res.text();
+        report+='\nAPI-status: '+res.status;
+        const found=txt.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi)||[];
+        assetUuids=[...new Set(found.map(function(x){return x.toLowerCase();}))].filter(function(x){return x!==recUuid.toLowerCase()&&x!==apiKey.toLowerCase();});
+        report+='\nAsset-UUIDs in API-antwoord: '+(assetUuids.join(', ')||'geen');
+        if(!assetUuids.length)report+='\nAPI-antwoord begin: '+txt.slice(0,500);
+      }catch(e){report+='\nAPI lezen mislukt: '+e.message;}
       const cands=[];
-      if(mediaUuid)cands.push.apply(cands,memorixCandidates(mediaUuid));
-      if(recUuid)cands.push.apply(cands,memorixCandidates(recUuid));
+      assetUuids.forEach(function(u){cands.push.apply(cands,memorixCandidates(u));});
+      if(!cands.length){showMinuutInfo(report);return;}
       try{
         const url=await tryLoadImage(cands);
         const sh=getShift('minuutplan');
-        const ext=[extent[0]+sh.dx,extent[1]+sh.dy,extent[2]+sh.dx,extent[3]+sh.dy];
+        const ext=[bestExtent[0]+sh.dx,bestExtent[1]+sh.dy,bestExtent[2]+sh.dx,bestExtent[3]+sh.dy];
         if(minuutImageLayer)map.removeLayer(minuutImageLayer);
         minuutImageLayer=new ol.layer.Image({
           source:new ol.source.ImageStatic({url:url,imageExtent:ext,projection:rdProjection}),
