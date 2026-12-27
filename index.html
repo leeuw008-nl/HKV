@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v28</title>
+<title>Historische Kaartverkenner v29</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -121,6 +121,7 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
   <button class="secondary" id="minuutBlad" style="display:none">Minuutplanblad ophalen (kaartmidden)</button>
 </div>
 <div id="minuutInfo" class="small" style="display:none;background:#fff8e6;border:1px solid #d8b25a;padding:8px;white-space:pre-wrap;word-break:break-all"></div>
+<div id="tileDiag" style="display:none;background:#eef;border:1px solid #88a;padding:6px;white-space:pre-wrap;font-size:12px"></div>
 <div id="status">Kaart wordt geladen…</div>
 <div id="map">
   <div id="markerPopup" class="map-popup" style="display:none">
@@ -342,7 +343,9 @@ function setMinuutTileSource(sh){
   }));
   document.getElementById('shiftStatus').textContent='Minuutplan-tegels: '+minuutTileUrl;
 }
+function tileDiag(txt){const el=document.getElementById('tileDiag');if(el){el.style.display='block';el.textContent=txt;}}
 function loadMinuutplanLayer(sh){
+  tileDiag('Tegeltest gestart...');
   historicalLayer.setSource(null);
   if(minuutTileUrl){setMinuutTileSource(sh);return;}
   if(minuutTileTried)return;
