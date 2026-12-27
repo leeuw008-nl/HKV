@@ -334,12 +334,19 @@ function loadMinuutplanLayer(sh){
     historicalLayer.setSource(new ol.source.XYZ({
       url:'https://geoservices.hisgis.nl/tiles/minuutplans/{z}/{x}/{y}.png?cut'+minuutCode+'*',
       projection:'EPSG:3857',
+      crossOrigin:null,
+      maxZoom:20,
       attributions:'Kadastrale minuutplan 1811-1832 \u00A9 HisGIS / RCE',
       tileGrid:new ol.tilegrid.TileGrid({
         origin:[-20037508.342789244+sh.dx,20037508.342789244+sh.dy],
         resolutions:res,tileSize:256})
     }));
     document.getElementById('shiftStatus').textContent='Minuutplanblad: '+minuutCode;
+    let tileErr=0;
+    historicalLayer.getSource().on('tileloaderror',function(e){
+      tileErr++;
+      if(tileErr===1)showMinuutInfo('Tegel laden mislukt. Tegelcoordinaten: '+(e.tile&&e.tile.getTileCoord?JSON.stringify(e.tile.getTileCoord()):'?')+'\nControleer of deze URL in een nieuw tabblad een afbeelding geeft:\nhttps://geoservices.hisgis.nl/tiles/minuutplans/16/33936/21494.png?cut'+minuutCode+'*');
+    });
     return;
   }
   if(minuutplanLayerName){setMinuutplanSource(sh);return;}
