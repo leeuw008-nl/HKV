@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v30</title>
+<title>Historische Kaartverkenner v31</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -344,7 +344,24 @@ function setMinuutTileSource(sh){
   document.getElementById('shiftStatus').textContent='Minuutplan-tegels: '+minuutTileUrl;
 }
 function tileDiag(txt){const el=document.getElementById('tileDiag');if(el){el.style.display='block';el.textContent=txt;}}
+
+let probeLines=['Verkenning: bezig...'];
+async function probeHisgis(){
+  const urls=['https://hisgis.nl/','https://tileserver.huc.knaw.nl/','https://tileserver.huc.knaw.nl/tilejson.json','https://tileserver.huc.knaw.nl/index.json'];
+  probeLines=['Verkenning HisGIS / tegelserver:'];
+  for(const u of urls){
+    try{
+      const r=await fetch(u);const t=await r.text();
+      probeLines.push(u+' -> HTTP '+r.status+', '+t.length+' tekens');
+      const hits=t.match(/[^"' ]*(tileserver|tilejson|geoserver|wmts)[^"' ]*/gi)||[];
+      [...new Set(hits)].slice(0,8).forEach(function(h){probeLines.push('  '+h.slice(0,150));});
+      (t.match(/src="[^"]+\.js[^"]*"/g)||[]).slice(0,8).forEach(function(h){probeLines.push('  script '+h.slice(0,150));});
+    }catch(e){probeLines.push(u+' -> FOUT '+e.message);}
+    if(window.__renderDiag)window.__renderDiag();
+  }
+}
 function loadMinuutplanLayer(sh){
+  probeHisgis();
   tileDiag('Tegeltest gestart...');
   historicalLayer.setSource(null);
   if(minuutTileUrl){setMinuutTileSource(sh);return;}
@@ -363,22 +380,15 @@ function loadMinuutplanLayer(sh){
     'https://tileserver.huc.knaw.nl/cadastral-maps-1832/{z}/{x}/{y}.png'
   ];
   const results=cands.map(function(tpl){return tpl.replace('{z}','16').replace('{x}','33936').replace('{y}','21494')+'  ...';});
-  function render(){tileDiag('Tegeltest (parallel, 4s timeout per adres):\n'+results.join('\n'));}
-  render();
-  let done=0;
+  function render(){tileDiag('Tegeltest:\n'+results.join('\n')+'\n\n'+probeLines.join('\n'));}
+  window.__renderDiag=render;render();
   cands.forEach(function(tpl,idx){
     const test=tpl.replace('{z}','16').replace('{x}','33936').replace('{y}','21494');
     const img=new Image();let settled=false;
     const timer=setTimeout(function(){finish('TIMEOUT');},4000);
-    function finish(res){
-      if(settled)return;settled=true;clearTimeout(timer);
-      results[idx]=test+'  '+res;done++;render();
-      if(res.indexOf('OK')===0&&!minuutTileUrl){
-        minuutTileUrl=tpl;setStatus('Gegeorefereerde minuutplantegels geladen via '+tpl,false);
-        if(currentYear==='minuutplan')setMinuutTileSource(getShift('minuutplan'));
-      }
-      if(done===cands.length&&!minuutTileUrl)setStatus('Geen enkel tegeladres antwoordde met een afbeelding.',true);
-    }
+    function finish(res){if(settled)return;settled=true;clearTimeout(timer);results[idx]=test+'  '+res;render();
+      if(res.indexOf('OK')===0&&!minuutTileUrl){minuutTileUrl=tpl;
+        if(currentYear==='minuutplan')setMinuutTileSource(getShift('minuutplan'));}}
     img.onload=function(){finish('OK '+img.naturalWidth+'x'+img.naturalHeight);};
     img.onerror=function(){finish('FOUT');};
     img.src=test;
