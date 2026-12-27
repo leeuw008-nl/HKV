@@ -23,7 +23,7 @@ button, select, input, textarea { padding:9px; border:1px solid #bbb; border-rad
 button { background:#174f7a; color:white; border:0; cursor:pointer; }
 .secondary { background:#e7edf2; color:#173f66; }
 #map { height:54vh; min-height:320px; width:100%; background:#e8edf0; position:relative; }
-.map-popup { position:relative; box-sizing:border-box; display:inline-block; width:max-content; max-width:min(320px,78vw); min-width:0; background:#fff; border:1px solid #8a9aaa; border-radius:8px; padding:10px 30px 10px 12px; box-shadow:0 3px 14px #0005; font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
+.map-popup { position:relative; box-sizing:border-box; display:inline-block; width:max-content; max-width:min(320px,78vw); min-width:0; background:#fff; border:2px solid #d52b2b; cursor:move; touch-action:none; user-select:none; border-radius:8px; padding:10px 30px 10px 12px; box-shadow:0 3px 14px #0005; font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
 .map-popup strong { display:block; color:#173f66; font-size:14px; margin:0 0 4px; padding-right:2px; }
 .map-popup-close { position:absolute; top:3px; right:4px; width:24px; height:24px; padding:0; margin:0; border:0; border-radius:50%; background:transparent; color:#555; font-size:21px; line-height:22px; cursor:pointer; }
 .map-popup-close:hover { background:#e9eef2; color:#173f66; }
@@ -169,55 +169,44 @@ const services = {
   '2024': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_2024/MapServer'
 };
 
-// Historische ArcGIS-WMTS is EPSG:28992 (RD), met eigen tegelraster:
 const centerRD = proj4('EPSG:4326', 'EPSG:28992', [6.4200, 52.5185]);
 const resolutions = [3251.206502413005,1625.6032512065026,812.8016256032513,406.40081280162565,203.20040640081282,101.60020320040641,50.800101600203206,25.400050800101603,12.700025400050801,6.350012700025401,3.1750063500127004,1.5875031750063502,0.7937515875031751,0.39687579375158755];
-// Online (GitHub Pages) OSM, lokaal file:// PDOK-BRT in RD (OSM eist Referer).
 const isLocalFile = location.protocol === 'file:';
 const baseLayer = new ol.layer.Tile({
   source: isLocalFile ? new ol.source.XYZ({
     url: 'https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:28992/{z}/{x}/{y}.png',
-    attributions: 'Kaartgegevens &copy; <a href="https://www.kadaster.nl">Kadaster</a> / PDOK',
-    projection: rdProjection,
-    tileGrid: new ol.tilegrid.TileGrid({ origin: [-285401.92, 903401.92], resolutions: [3440.64,1720.32,860.16,430.08,215.04,107.52,53.76,26.88,13.44,6.72,3.36,1.68,0.84,0.42,0.21], tileSize: 256 }),
-    maxZoom: 19
-  }) : new ol.source.OSM(),
-  opacity: 1
+    attributions: 'Kaartgegevens &copy; Kadaster / PDOK', projection: rdProjection,
+    tileGrid: new ol.tilegrid.TileGrid({ origin: [-285401.92, 903401.92], resolutions: [3440.64,1720.32,860.16,430.08,215.04,107.52,53.76,26.88,13.44,6.72,3.36,1.68,0.84,0.42,0.21], tileSize: 256 })
+  }) : new ol.source.OSM(), opacity: 1
 });
 const historicalLayer = new ol.layer.Tile({ opacity: 0.82, visible: false });
 
+function pinStyle(color) {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="48" viewBox="0 0 36 48">' +
+    '<path d="M18 47 C18 47 3 29 3 17 A15 15 0 1 1 33 17 C33 29 18 47 18 47 Z" fill="' + color + '" stroke="#ffffff" stroke-width="2"/>' +
+    '<circle cx="18" cy="17" r="6" fill="#ffffff"/></svg>';
+  return new ol.style.Style({ image: new ol.style.Icon({
+    src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg),
+    anchor: [0.5, 1], anchorXUnits: 'fraction', anchorYUnits: 'fraction', scale: 0.85
+  })});
+}
 const markerSource = new ol.source.Vector();
 const markerLayer = new ol.layer.Vector({
   source: markerSource,
-  style: new ol.style.Style({
-    image: new ol.style.Circle({
-      radius: 7,
-      fill: new ol.style.Fill({ color: '#d52b2b' }),
-      stroke: new ol.style.Stroke({ color: '#ffffff', width: 2 })
-    })
-  })
+  style: pinStyle('#d52b2b')
 });
 const selectedSource = new ol.source.Vector();
 const selectedLayer = new ol.layer.Vector({
   source: selectedSource,
-  style: new ol.style.Style({
-    image: new ol.style.Circle({
-      radius: 8,
-      fill: new ol.style.Fill({ color: '#1769aa' }),
-      stroke: new ol.style.Stroke({ color: '#ffffff', width: 3 })
-    })
-  })
+  style: pinStyle('#1769aa')
 });
 
 const map = new ol.Map({
   target: 'map',
   layers: [baseLayer, historicalLayer, markerLayer, selectedLayer],
   view: new ol.View({
-    projection: rdProjection,
-    center: centerRD,
-    resolutions: resolutions,
-    resolution: resolutions[7],
-    constrainResolution: true
+    projection: rdProjection, center: centerRD, resolutions: resolutions,
+    resolution: resolutions[7], constrainResolution: true
   }),
   controls: ol.control.defaults.defaults().extend([new ol.control.FullScreen({
     tipLabel: 'Volledig scherm',
@@ -231,11 +220,28 @@ const popupElement = document.getElementById('markerPopup');
 const popupOverlay = new ol.Overlay({
   element: popupElement,
   positioning: 'bottom-center',
-  offset: [0, -30],
+  offset: [0, -46],
   stopEvent: true,
   autoPan: { margin: 76, animation: { duration: 300 } }
 });
 map.addOverlay(popupOverlay);
+// Info-window verslepen (muis en touch): verplaatst alleen het window,
+// de speld blijft op de echte locatie staan.
+let popupDrag = null;
+popupElement.addEventListener('pointerdown', function(e) {
+  if (e.target.closest('.map-popup-close')) return;
+  const off = popupOverlay.getOffset();
+  popupDrag = { x: e.clientX, y: e.clientY, ox: off[0], oy: off[1] };
+  popupElement.setPointerCapture(e.pointerId);
+  e.preventDefault();
+});
+popupElement.addEventListener('pointermove', function(e) {
+  if (!popupDrag) return;
+  popupOverlay.setOffset([popupDrag.ox + e.clientX - popupDrag.x,
+                          popupDrag.oy + e.clientY - popupDrag.y]);
+});
+['pointerup','pointercancel'].forEach(t =>
+  popupElement.addEventListener(t, () => { popupDrag = null; }));
 document.getElementById('closeMarkerPopup').addEventListener('click', function() {
   popupOverlay.setPosition(undefined);
   popupElement.style.display = 'none';
@@ -270,7 +276,7 @@ async function setYear(year) {
       style: 'default'
     });
     if (!options) throw new Error('De WMTS-laag of het tegelraster is niet gevonden.');
-    options.projection = rdProjection; // service is RD (28992)
+    options.projection = rdProjection;
     options.crossOrigin = 'anonymous';
     historicalLayer.setSource(new ol.source.WMTS(options));
     historicalLayer.setOpacity(Number(document.getElementById('opacity').value) / 100);
@@ -288,8 +294,8 @@ function rdToLonLat(x, y) {
 function lonLatToRD(lon, lat) {
   return proj4('EPSG:4326', 'EPSG:28992', [lon, lat]);
 }
-function lonLatToMap(lon, lat) { return ol.proj.fromLonLat([lon, lat]); }
-function showCoordinates(coordinate) { // coordinate = RD
+function lonLatToRD(lon, lat) { return ol.proj.fromLonLat([lon, lat]); }
+function showCoordinates(coordinate) {
   const lonLat = rdToLonLat(coordinate[0], coordinate[1]);
   const x = coordinate[0], y = coordinate[1];
   const lon = lonLat[0], lat = lonLat[1];
@@ -419,6 +425,7 @@ function showNote(index) {
     'Breedtegraad: ' + Number(note.lat).toFixed(6) + '<br>' +
     'Lengtegraad: ' + Number(note.lon).toFixed(6) + '</div>'; 
   popupElement.style.display = 'block';
+  popupOverlay.setOffset([0, -46]); // terug naar standaardplek boven de speld
   popupOverlay.setPosition(coordinate);
 }
 function deleteNote(index) {
