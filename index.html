@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner Ommen</title>
+<title>Historische Kaartverkenner v28</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -118,13 +118,6 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
   <button class="secondary" id="importShifts">Importeren</button>
   <input type="file" id="importShiftFile" accept=".json,application/json,text/plain" style="display:none">
   <span id="shiftStatus" class="small"></span>
-  <input id="rceApiKey" value="50cc410d-09d5-4874-ad11-edf41a0e8064" style="display:none">
-  <span id="minuutCalBar" style="display:none">
-    <label>Bladschaal <input id="minuutScale" type="range" min="20" max="300" step="0.5" value="100"> <span id="minuutScaleVal"></span></label>
-    <label>Bladrotatie <input id="minuutRot" type="range" min="-60" max="60" step="0.1" value="0"> <span id="minuutRotVal"></span></label>
-    <button class="secondary" id="minuutCalReset">Blad naar begrenzingmidden (reset)</button>
-    <span id="minuutCalVal" class="small"></span>
-  </span>
   <button class="secondary" id="minuutBlad" style="display:none">Minuutplanblad ophalen (kaartmidden)</button>
 </div>
 <div id="minuutInfo" class="small" style="display:none;background:#fff8e6;border:1px solid #d8b25a;padding:8px;white-space:pre-wrap;word-break:break-all"></div>
@@ -337,33 +330,53 @@ function setMinuutplanSource(sh){
 let minuutTileUrl=null,minuutTileTried=false;
 function setMinuutTileSource(sh){
   const res=[];for(let z=0;z<=21;z++)res.push(156543.03392804097/Math.pow(2,z));
-  historicalLayer.setSource(new ol.source.XYZ({url:minuutTileUrl,projection:'EPSG:3857',crossOrigin:null,maxZoom:21,
+  historicalLayer.setSource(new ol.source.XYZ({
+    url:minuutTileUrl,
+    projection:'EPSG:3857',
+    crossOrigin:null,
+    maxZoom:21,
     attributions:'Kadastrale minuutplan 1811-1832 \u00A9 HisGIS / KNAW Humanities Cluster',
-    tileGrid:new ol.tilegrid.TileGrid({origin:[-20037508.342789244+sh.dx,20037508.342789244+sh.dy],resolutions:res,tileSize:256})}));
+    tileGrid:new ol.tilegrid.TileGrid({
+      origin:[-20037508.342789244+sh.dx,20037508.342789244+sh.dy],
+      resolutions:res,tileSize:256})
+  }));
+  document.getElementById('shiftStatus').textContent='Minuutplan-tegels: '+minuutTileUrl;
 }
 function loadMinuutplanLayer(sh){
   historicalLayer.setSource(null);
   if(minuutTileUrl){setMinuutTileSource(sh);return;}
   if(minuutTileTried)return;
   minuutTileTried=true;
-  setStatus('Minuutplan: gegeorefereerde KNAW-tegels worden getest...',false);
-  const cands=['https://tileserver.huc.knaw.nl/{z}/{x}/{y}.png','https://tileserver.huc.knaw.nl/{z}/{x}/{y}',
-   'https://tileserver.huc.knaw.nl/minuutplans/{z}/{x}/{y}.png','https://tileserver.huc.knaw.nl/hisgis/{z}/{x}/{y}.png',
-   'https://tileserver.huc.knaw.nl/minuutplan/{z}/{x}/{y}.png','https://tileserver.huc.knaw.nl/minuutplannen/{z}/{x}/{y}.png',
-   'https://tileserver.huc.knaw.nl/kadaster1832/{z}/{x}/{y}.png','https://tileserver.huc.knaw.nl/1832/{z}/{x}/{y}.png',
-   'https://tileserver.huc.knaw.nl/hisgis-minuutplannen/{z}/{x}/{y}.png','https://tileserver.huc.knaw.nl/cadastral-maps-1832/{z}/{x}/{y}.png'];
+  const cands=[
+    'https://tileserver.huc.knaw.nl/{z}/{x}/{y}.png',
+    'https://tileserver.huc.knaw.nl/{z}/{x}/{y}',
+    'https://tileserver.huc.knaw.nl/minuutplans/{z}/{x}/{y}.png',
+    'https://tileserver.huc.knaw.nl/hisgis/{z}/{x}/{y}.png',
+    'https://tileserver.huc.knaw.nl/minuutplan/{z}/{x}/{y}.png',
+    'https://tileserver.huc.knaw.nl/minuutplannen/{z}/{x}/{y}.png',
+    'https://tileserver.huc.knaw.nl/kadaster1832/{z}/{x}/{y}.png',
+    'https://tileserver.huc.knaw.nl/1832/{z}/{x}/{y}.png',
+    'https://tileserver.huc.knaw.nl/hisgis-minuutplannen/{z}/{x}/{y}.png',
+    'https://tileserver.huc.knaw.nl/cadastral-maps-1832/{z}/{x}/{y}.png'
+  ];
   let i=0;const tried=[];
   (function next(){
     if(i>=cands.length){
-      setStatus('KNAW-tegelserver: geen tegel via '+tried.length+' paden ('+tried.join(' | ')+'). Scan-terugval wordt geladen.',true);
-      if(map)minuutplanAt(map.getView().getCenter());
+      setStatus('KNAW-tegelserver: geen tegel via '+tried.length+' paden. Scan-terugval wordt geladen; klik voor ander blad.',true);
+      if(typeof minuutplanAt==='function'&&map)minuutplanAt(map.getView().getCenter());
       return;
     }
-    const tpl=cands[i++];const test=tpl.replace('{z}','16').replace('{x}','33936').replace('{y}','21494');tried.push(test);
+    const tpl=cands[i++];
+    const test=tpl.replace('{z}','16').replace('{x}','33936').replace('{y}','21494');
+    tried.push(test);
     const img=new Image();
-    img.onload=function(){minuutTileUrl=tpl;setStatus('Gegeorefereerde minuutplantegels geladen via '+tpl,false);
-      if(currentYear==='minuutplan')setMinuutTileSource(getShift('minuutplan'));};
-    img.onerror=next;img.src=test;
+    img.onload=function(){
+      minuutTileUrl=tpl;
+      setStatus('Gegeorefereerde minuutplantegels geladen via '+tpl,false);
+      if(currentYear==='minuutplan')setMinuutTileSource(getShift('minuutplan'));
+    };
+    img.onerror=next;
+    img.src=test;
   })();
 }
 
@@ -371,71 +384,6 @@ let minuutImageLayer=null;
 function showMinuutInfo(txt){
   const el=document.getElementById('minuutInfo');
   el.style.display='block'; el.textContent=txt;
-}
-
-let minuutImg=null,minuutExtent=null,minuutCalCode=null,minuutCalDx=0,minuutCalDy=0;
-function getMinuutCals(){try{return JSON.parse(localStorage.getItem('minuutCal'))||{};}catch(e){return{};}}
-function saveMinuutCal(){
-  if(!minuutCalCode)return;
-  const all=getMinuutCals();
-  all[minuutCalCode]={scale:Number(document.getElementById('minuutScale').value),rot:Number(document.getElementById('minuutRot').value),dx:minuutCalDx,dy:minuutCalDy};
-  localStorage.setItem('minuutCal',JSON.stringify(all));
-}
-function drawMinuut(){
-  if(!minuutImg||!minuutExtent)return;
-  const scale=Number(document.getElementById('minuutScale').value)/100;
-  const rot=Number(document.getElementById('minuutRot').value)*Math.PI/180;
-  document.getElementById('minuutScaleVal').textContent=document.getElementById('minuutScale').value+'%';
-  document.getElementById('minuutRotVal').textContent=document.getElementById('minuutRot').value+'\u00B0';
-  document.getElementById('minuutCalVal').textContent='blad '+minuutCalCode+': dx '+minuutCalDx+' m, dy '+minuutCalDy+' m';
-  const cx=(minuutExtent[0]+minuutExtent[2])/2+minuutCalDx;
-  const cy=(minuutExtent[1]+minuutExtent[3])/2+minuutCalDy;
-  const hM=(minuutExtent[3]-minuutExtent[1])*scale;
-  const wM=hM*minuutImg.naturalWidth/minuutImg.naturalHeight;
-  const src=new ol.source.ImageCanvas({
-    canvasFunction:function(extent,resolution,pixelRatio,size){
-      const canvas=document.createElement('canvas');
-      canvas.width=size[0];canvas.height=size[1];
-      const ctx=canvas.getContext('2d');
-      ctx.translate((cx-extent[0])/resolution,(extent[3]-cy)/resolution);
-      ctx.rotate(rot);
-      ctx.drawImage(minuutImg,-wM/2/resolution,-hM/2/resolution,wM/resolution,hM/resolution);
-      return canvas;
-    },
-    projection:rdProjection
-  });
-  if(minuutImageLayer)map.removeLayer(minuutImageLayer);
-  minuutImageLayer=new ol.layer.Image({source:src,opacity:Number(document.getElementById('opacity').value)/100});
-  map.addLayer(minuutImageLayer);
-}
-document.getElementById('minuutScale').addEventListener('input',function(){saveMinuutCal();drawMinuut();});
-document.getElementById('minuutRot').addEventListener('input',function(){saveMinuutCal();drawMinuut();});
-document.getElementById('minuutCalReset').addEventListener('click',function(){
-  const all=getMinuutCals();delete all[minuutCalCode];localStorage.setItem('minuutCal',JSON.stringify(all));
-  minuutCalDx=0;minuutCalDy=0;
-  document.getElementById('minuutScale').value=100;
-  document.getElementById('minuutRot').value=0;
-  drawMinuut();
-});
-function tryLoadImage(urls){
-  return new Promise(function(resolve,reject){
-    let i=0;const tried=[];
-    (function next(){
-      if(i>=urls.length){reject(new Error(tried.join(' | ')));return;}
-      const url=urls[i++];tried.push(url);
-      const img=new Image();
-      img.onload=function(){resolve({url:url,img:img});};
-      img.onerror=next;
-      img.src=url;
-    })();
-  });
-}
-function memorixCandidates(uuid){
-  return [
-    'https://images.memorix.nl/rce/download/fullsize/'+uuid+'.jpg',
-    'https://images.memorix.nl/rce/iiif/'+uuid+'/full/2500,/0/default.jpg',
-    'https://images.memorix.nl/rce/thumb/2500x2500/'+uuid+'.jpg'
-  ];
 }
 async function minuutplanAt(coord){
   showMinuutInfo('Minuutplanblad ophalen...');
@@ -472,47 +420,16 @@ async function minuutplanAt(coord){
       if(codeMatch)msg+='\nBladcode: '+codeMatch[0]+(MINUUT_CORR[codeMatch[0]]?' -> gecorrigeerd '+MINUUT_CORR[codeMatch[0]]:'');
       if(anyUrl)msg+='\nURL in eigenschappen: '+anyUrl;
       showMinuutInfo(msg);
-      const corrCode=codeMatch?MINUUT_CORR[codeMatch[0]]:null;
-      const bladCode=corrCode||(codeMatch?codeMatch[0]:null);
-      let recUuid=props.UUID||null;
-      if(corrCode){
-        try{
-          const u='https://services.rce.geovoorziening.nl/misc/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=Minuutplanbegrenzingen&OUTPUTFORMAT=application/json&CQL_FILTER='+encodeURIComponent("CODE='"+corrCode+"'");
-          const d=await (await fetch(u)).json();
-          const f=(d.features||[])[0];
-          if(f&&f.properties&&f.properties.UUID)recUuid=f.properties.UUID;
-        }catch(e){}
+      if(imgUrl){
+        const sh=getShift('minuutplan');
+        const ext=[bestExtent[0]+sh.dx,bestExtent[1]+sh.dy,bestExtent[2]+sh.dx,bestExtent[3]+sh.dy];
+        if(minuutImageLayer)map.removeLayer(minuutImageLayer);
+        minuutImageLayer=new ol.layer.Image({
+          source:new ol.source.ImageStatic({url:imgUrl,imageExtent:ext,projection:rdProjection}),
+          opacity:Number(document.getElementById('opacity').value)/100
+        });
+        map.addLayer(minuutImageLayer);
       }
-      let report='Blad: '+bladCode+' (begrenzing '+(codeMatch?codeMatch[0]:'?')+')\nExtent (RD): '+bestExtent.map(function(v){return Math.round(v);}).join(', ');
-      const apiKey=document.getElementById('rceApiKey').value.trim();
-      let assetUuids=[];
-      try{
-        const res=await fetch('https://webservices.memorix.nl/mediabank/media/'+recUuid+'?apiKey='+encodeURIComponent(apiKey));
-        const txt=await res.text();
-        const found=txt.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi)||[];
-        assetUuids=[...new Set(found.map(function(x){return x.toLowerCase();}))].filter(function(x){return x!==recUuid.toLowerCase()&&x!==apiKey.toLowerCase()&&x!=='a95208f1-7ea1-fb93-ba0b-a6f7cdcd2e4c';});
-      }catch(e){report+='\nAPI lezen mislukt: '+e.message;}
-      const cands=[];
-      assetUuids.forEach(function(u){cands.push.apply(cands,memorixCandidates(u));});
-      try{
-        const got=await tryLoadImage(cands);
-        minuutImg=got.img;minuutExtent=bestExtent;minuutCalCode=bladCode;
-        document.getElementById('minuutCalBar').style.display='';
-        const cal=getMinuutCals()[bladCode];
-        if(cal){
-          document.getElementById('minuutScale').value=cal.scale;
-          document.getElementById('minuutRot').value=cal.rot;
-          minuutCalDx=Number(cal.dx)||0;minuutCalDy=Number(cal.dy)||0;
-        }else{
-          document.getElementById('minuutScale').value=100;
-          document.getElementById('minuutRot').value=0;
-          minuutCalDx=0;minuutCalDy=0;
-        }
-        drawMinuut();
-        report+='\nScan: '+got.img.naturalWidth+' x '+got.img.naturalHeight+' px, midden op begrenzingmidden';
-        report+='\nPijlen = dit blad schuiven, schaal/rotatie met schuiven; alles per blad bewaard.';
-        showMinuutInfo(report);
-      }catch(e){showMinuutInfo(report+'\nScan laden mislukt: '+e.message);}
       return;
     }catch(e){lastErr=e.message;}
   }
@@ -541,9 +458,6 @@ function applyShift(){
 }
 function changeShift(dx,dy){
   if(!currentYear) return;
-  if(currentYear==='minuutplan'&&typeof minuutCalCode!=='undefined'&&minuutCalCode){
-    minuutCalDx+=dx;minuutCalDy+=dy;saveMinuutCal();drawMinuut();return;
-  }
   const shifts=getShifts(); const sh=getShift(currentYear);
   sh.dx+=dx; sh.dy+=dy; shifts[currentYear]=sh;
   localStorage.setItem(shiftKey,JSON.stringify(shifts));
@@ -595,8 +509,7 @@ async function setYear(year) {
     applyShift();
     historicalLayer.setOpacity(Number(document.getElementById('opacity').value)/100);
     historicalLayer.setVisible(true);
-    setStatus('Kadastrale minuutplan 1811-1832: blad van het kaartmidden wordt geladen, klik voor een ander blad.',false);
-    if(typeof map!=='undefined'&&map)minuutplanAt(map.getView().getCenter());
+    setStatus('Kadastrale minuutplan 1811-1832: gegeorefereerde tegels worden geladen.',false);
     return;
   }
 
@@ -675,7 +588,6 @@ document.getElementById('year').addEventListener('change', function() {
 function updateTransparency(value) {
   value = Math.max(0, Math.min(100, Number(value)));
   historicalLayer.setOpacity(value / 100);
-  if(typeof minuutImageLayer!=='undefined'&&minuutImageLayer)minuutImageLayer.setOpacity(value/100);
   document.getElementById('opacity').value = value;
   document.getElementById('opacityValue').textContent = value + '%';
   document.getElementById('opacityFullscreen').value = value;
