@@ -115,7 +115,7 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
   <button class="secondary" id="shiftReset">Reset</button>
   <button class="secondary" id="exportShifts">Exporteren</button>
   <button class="secondary" id="importShifts">Importeren</button>
-  <input type="file" id="importShiftFile" accept=".json,application/json" style="display:none">
+  <input type="file" id="importShiftFile" accept=".json,application/json,text/plain" style="display:none">
   <span id="shiftStatus" class="small"></span>
 </div>
 <div id="status">Kaart wordt geladen…</div>
@@ -146,7 +146,7 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
   <h3>Mijn opgeslagen markeringen</h3>
   <button class="secondary" id="exportMarkers">Exporteren</button>
   <button class="secondary" id="importMarkers">Importeren</button>
-  <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+  <input type="file" id="importFile" accept=".json,application/json,text/plain" style="display:none">
   <span id="importStatus" class="small"></span>
   <div id="saved"></div>
 </div>
@@ -210,7 +210,7 @@ var svg=q+'svg xmlns="http://www.w3.org/2000/svg" width="36" height="56" viewBox
 +q+'circle cx="18" cy="14" r="13" fill="url(#'+id+')"/>'
 +q+'ellipse cx="13" cy="8" rx="4.5" ry="3" fill="#fff" opacity="0.75"/>'+q+'/svg>';
 var enc=window['encode'+'URIComponent'];
-return new ol.style.Style({image:new ol.style.Icon({src:'data:image/svg+xml;charset=utf-8,'+enc(svg),anchor:[0.5,0.98],scale:0.75})});}
+return new ol.style.Style({image:new ol.style.Icon({src:'data:image/svg+xml;charset=utf-8,'+enc(svg),anchor:[0.5,1],scale:0.8})});}
 const markerSource = new ol.source.Vector();
 const markerLayer = new ol.layer.Vector({
   source: markerSource,
@@ -273,6 +273,14 @@ function setMarkersMode(mode){
 document.getElementById('toggleMarkers').addEventListener('click',function(){
   setMarkersMode(markersMode==='all'?'none':'all');
 });
+function readFileText(file){
+  return new Promise(function(resolve,reject){
+    const reader=new FileReader();
+    reader.onload=function(){resolve(String(reader.result).replace(/^\uFEFF/,''));};
+    reader.onerror=function(){reject(new Error('bestand kon niet worden gelezen'));};
+    reader.readAsText(file);
+  });
+}
 let selected = null;
 const storageKey = 'historischeKaartOmmen';
 const statusBox = document.getElementById('status');
@@ -347,20 +355,20 @@ document.getElementById('importShifts').addEventListener('click',function(){
 document.getElementById('importShiftFile').addEventListener('change',function(){
   const file=this.files[0]; this.value=''; if(!file) return;
   const status=document.getElementById('shiftStatus');
-  file.text().then(function(text){
+  readFileText(file).then(function(text){
     const imported=JSON.parse(text);
-    if(!imported||typeof imported!=='object'||Array.isArray(imported)) throw new Error('geen object');
+    if(!imported||typeof imported!=='object'||Array.isArray(imported)) throw new Error('geen verschuivingenobject');
     const shifts=getShifts(); let count=0;
     Object.keys(imported).forEach(function(year){
       const sh=imported[year];
       if(!sh||!isFinite(sh.dx)||!isFinite(sh.dy)) return;
       shifts[year]={dx:Number(sh.dx),dy:Number(sh.dy)}; count++;
     });
-    if(!count) throw new Error('leeg');
+    if(!count) throw new Error('geen geldige verschuivingen in bestand');
     localStorage.setItem(shiftKey,JSON.stringify(shifts));
     applyShift();
     status.textContent=count+' kaartverschuiving(en) geimporteerd.';
-  }).catch(function(){status.textContent='Import mislukt: geen geldig verschuivingenbestand.';});
+  }).catch(function(e){status.textContent='Import mislukt: '+e.message;});
 });
 async function setYear(year) {
   setStatus('Historische kaart ' + year + ' wordt geladen…', false);
@@ -494,9 +502,9 @@ document.getElementById('importMarkers').addEventListener('click',function(){
 document.getElementById('importFile').addEventListener('change',function(){
   const file=this.files[0]; this.value=''; if(!file) return;
   const status=document.getElementById('importStatus');
-  file.text().then(function(text){
+  readFileText(file).then(function(text){
     const imported=JSON.parse(text);
-    if(!Array.isArray(imported)) throw new Error('geen lijst');
+    if(!Array.isArray(imported)) throw new Error('geen lijst met markeringen');
     const notes=getNotes(); let added=0;
     imported.forEach(function(n){
       if(!n||!isFinite(n.lat)||!isFinite(n.lon)) return;
@@ -509,7 +517,7 @@ document.getElementById('importFile').addEventListener('change',function(){
     localStorage.setItem(storageKey,JSON.stringify(notes));
     drawNotes(); setMarkersMode('all');
     status.textContent=added+' markering(en) geimporteerd.';
-  }).catch(function(){status.textContent='Import mislukt: geen geldig markeringenbestand.';});
+  }).catch(function(e){status.textContent='Import mislukt: '+e.message;});
 });
 function drawNotes() {
   markerSource.clear();
