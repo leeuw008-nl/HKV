@@ -22,8 +22,9 @@ header h2 { margin:0 0 5px; font-size:19px; }
 button, select, input, textarea { padding:9px; border:1px solid #bbb; border-radius:5px; font-size:14px; }
 button { background:#174f7a; color:white; border:0; cursor:pointer; }
 .secondary { background:#e7edf2; color:#173f66; }
+#toggleMarkers[aria-pressed="true"] { background:#d52b2b; color:#fff; }
 #map { height:54vh; min-height:320px; width:100%; background:#e8edf0; position:relative; }
-.map-popup { position:relative; box-sizing:border-box; display:inline-block; width:max-content; max-width:min(320px,78vw); min-width:0; background:#fff; border:1px solid #8a9aaa; border-radius:8px; padding:10px 30px 10px 12px; box-shadow:0 3px 14px #0005; font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
+.map-popup { position:relative; box-sizing:border-box; display:inline-block; width:max-content; max-width:min(320px,78vw); min-width:0; background:#fff; border:2px solid #d52b2b; cursor:move; touch-action:none; user-select:none; border-radius:8px; padding:10px 30px 10px 12px; box-shadow:0 3px 14px #0005; font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
 .map-popup strong { display:block; color:#173f66; font-size:14px; margin:0 0 4px; padding-right:2px; }
 .map-popup-close { position:absolute; top:3px; right:4px; width:24px; height:24px; padding:0; margin:0; border:0; border-radius:50%; background:transparent; color:#555; font-size:21px; line-height:22px; cursor:pointer; }
 .map-popup-close:hover { background:#e9eef2; color:#173f66; }
@@ -58,6 +59,7 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
 <div class="toolbar">
   <label for="year">Kaartjaar:</label>
   <select id="year">
+    <option value="minuutplan">Kadastrale minuutplan 1811-1832</option>
     <option value="1823_1829">1823–1829</option>
     <option value="1850">1850</option>
     <option value="1870">1870</option>
@@ -91,12 +93,32 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
     <option value="2024">2024</option>
   </select>
   <button class="secondary" id="myLocation">Mijn GPS-positie</button>
-  <button class="secondary" id="installApp" style="display:none">App installeren</button>
+  <button class="secondary" id="toggleMarkers" aria-pressed="true" title="Alle spelden tonen of verbergen">Mijn opgeslagen markeringen</button>
   <label for="opacity">Transparantie:</label>
   <input id="opacity" type="range" min="0" max="100" step="1" value="82">
   <span id="opacityValue" class="small">82%</span>
 </div>
-<div id="minuutInfo" class="small" style="display:none;background:#fff8e6;border:1px solid #d8b25a;padding:8px;white-space:pre-wrap;word-break:break-all"></div>
+<div class="toolbar" id="shiftBar">
+  <span>Kaart verschuiven t.o.v. OSM:</span>
+  <button class="secondary" data-shift="-1,0" title="Naar links">&#9664;</button>
+  <button class="secondary" data-shift="1,0" title="Naar rechts">&#9654;</button>
+  <button class="secondary" data-shift="0,1" title="Omhoog">&#9650;</button>
+  <button class="secondary" data-shift="0,-1" title="Omlaag">&#9660;</button>
+  <label>Stap:
+    <select id="shiftStep">
+      <option value="1">1 m</option>
+      <option value="5" selected>5 m</option>
+      <option value="10">10 m</option>
+      <option value="25">25 m</option>
+    </select>
+  </label>
+  <span id="shiftReadout" class="small"></span>
+  <button class="secondary" id="shiftReset">Reset</button>
+  <button class="secondary" id="exportShifts">Exporteren</button>
+  <button class="secondary" id="importShifts">Importeren</button>
+  <input type="file" id="importShiftFile" accept=".json,application/json,text/plain" style="display:none">
+  <span id="shiftStatus" class="small"></span>
+</div>
 <div id="status">Kaart wordt geladen…</div>
 <div id="map">
   <div id="markerPopup" class="map-popup" style="display:none">
@@ -123,6 +145,10 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
   </div>
   <p class="small">RD-coördinaten in meters (EPSG:28992). GPS-coördinaten in WGS84.</p>
   <h3>Mijn opgeslagen markeringen</h3>
+  <button class="secondary" id="exportMarkers">Exporteren</button>
+  <button class="secondary" id="importMarkers">Importeren</button>
+  <input type="file" id="importFile" accept=".json,application/json,text/plain" style="display:none">
+  <span id="importStatus" class="small"></span>
   <div id="saved"></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/proj4@2.11.0/dist/proj4.js"></script>
@@ -131,7 +157,7 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
 'use strict';
 
 // Nederlands Rijksdriehoeksstelsel (RD New)
-proj4.defs('EPSG:28992', '+proj=sterea +lat_0=52.15616055555555 +lon_0=5.38763888888889 +k=0.9999079 +x_0=155000 +y_0=463000 +ellps=bessel +towgs84=565.4171,50.3319,465.5524,0,0,0,0 +units=m +no_defs');
+proj4.defs('EPSG:28992', '+proj=sterea +lat_0=52.15616055555555 +lon_0=5.38763888888889 +k=0.9999079 +x_0=155000 +y_0=463000 +ellps=bessel +towgs84=565.4171,50.3319,465.5524,-0.409857330322398,0.35991321324334,-1.86849107376736,4.0772 +units=m +no_defs');
 ol.proj.proj4.register(proj4);
 const rdProjection = ol.proj.get('EPSG:28992');
 rdProjection.setExtent([-7000, 289000, 300000, 629000]);
@@ -170,48 +196,39 @@ const services = {
   '2024': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_2024/MapServer'
 };
 
-// ArcGIS WMTS (default028mm) en OSM zijn beide EPSG:3857. Gebruik die als
-// kaartprojectie; RD wordt alleen gebruikt voor coördinaatweergave/opslag.
-const centerMap = ol.proj.fromLonLat([6.4200, 52.5185]);
-
-// View in EPSG:3857: OSM en historische WMTS vallen dan 1-op-1 samen.
-const baseLayer = new ol.layer.Tile({
-  source: new ol.source.OSM(),
-  opacity: 1
-});
+const centerRD = proj4('EPSG:4326','EPSG:28992',[6.42,52.5185]);
+const resolutions=[3251.206502413005,1625.6032512065026,812.8016256032513,406.40081280162565,203.20040640081282,101.60020320040641,50.800101600203206,25.400050800101603,12.700025400050801,6.350012700025401,3.1750063500127004,1.5875031750063502,0.7937515875031751,0.39687579375158755];
+const isLocalFile=location.protocol==='file:';
+const baseLayer=new ol.layer.Tile({source:isLocalFile?new ol.source.XYZ({url:'https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:28992/{z}/{x}/{y}.png',attributions:'Kaartgegevens &copy; Kadaster / PDOK',projection:rdProjection,tileGrid:new ol.tilegrid.TileGrid({origin:[-285401.92,903401.92],resolutions:[3440.64,1720.32,860.16,430.08,215.04,107.52,53.76,26.88,13.44,6.72,3.36,1.68,0.84,0.42,0.21],tileSize:256})}):new ol.source.OSM(),opacity:1});
 const historicalLayer = new ol.layer.Tile({ opacity: 0.82, visible: false });
 
+function pinStyle(c,l){var q=String.fromCharCode(60),id='g'+c.slice(1);
+var svg=q+'svg xmlns="http://www.w3.org/2000/svg" width="36" height="56" viewBox="0 0 36 56">'
++q+'defs>'+q+'radialGradient id="'+id+'" cx="35%" cy="30%" r="80%">'
++q+'stop offset="0%" stop-color="'+l+'"/>'+q+'stop offset="55%" stop-color="'+c+'"/>'
++q+'stop offset="100%" stop-color="'+c+'"/>'+q+'/radialGradient>'+q+'/defs>'
++q+'path d="M16.5 24 L18 55 L19.5 24 Z" fill="#9aa3ab" stroke="#6b7278" stroke-width="0.7"/>'
++q+'circle cx="18" cy="14" r="13" fill="url(#'+id+')"/>'
++q+'ellipse cx="13" cy="8" rx="4.5" ry="3" fill="#fff" opacity="0.75"/>'+q+'/svg>';
+var enc=window['encode'+'URIComponent'];
+return new ol.style.Style({image:new ol.style.Icon({src:'data:image/svg+xml;charset=utf-8,'+enc(svg),anchor:[0.5,1],scale:0.85})});}
 const markerSource = new ol.source.Vector();
 const markerLayer = new ol.layer.Vector({
   source: markerSource,
-  style: new ol.style.Style({
-    image: new ol.style.Circle({
-      radius: 7,
-      fill: new ol.style.Fill({ color: '#d52b2b' }),
-      stroke: new ol.style.Stroke({ color: '#ffffff', width: 2 })
-    })
-  })
+  style: pinStyle('#d52b2b', '#ffb3b3')
 });
 const selectedSource = new ol.source.Vector();
 const selectedLayer = new ol.layer.Vector({
   source: selectedSource,
-  style: new ol.style.Style({
-    image: new ol.style.Circle({
-      radius: 8,
-      fill: new ol.style.Fill({ color: '#1769aa' }),
-      stroke: new ol.style.Stroke({ color: '#ffffff', width: 3 })
-    })
-  })
+  style: pinStyle('#d52b2b', '#ffb3b3')
 });
 
 const map = new ol.Map({
   target: 'map',
   layers: [baseLayer, historicalLayer, markerLayer, selectedLayer],
   view: new ol.View({
-    projection: 'EPSG:3857',
-    center: centerMap,
-    zoom: 13,
-    maxZoom: 19
+    projection: rdProjection, center: centerRD, resolutions: resolutions,
+    resolution: resolutions[7], constrainResolution: true
   }),
   controls: ol.control.defaults.defaults().extend([new ol.control.FullScreen({
     tipLabel: 'Volledig scherm',
@@ -235,6 +252,36 @@ document.getElementById('closeMarkerPopup').addEventListener('click', function()
   popupElement.style.display = 'none';
 });
 
+let dragStart=null;
+popupElement.addEventListener('pointerdown',function(e){
+  if(e.target.closest('.map-popup-close')) return;
+  dragStart={x:e.clientX,y:e.clientY,offset:popupOverlay.getOffset().slice()};
+  popupElement.setPointerCapture(e.pointerId); e.preventDefault();
+});
+popupElement.addEventListener('pointermove',function(e){
+  if(!dragStart) return;
+  popupOverlay.setOffset([dragStart.offset[0]+e.clientX-dragStart.x,dragStart.offset[1]+e.clientY-dragStart.y]);
+});
+['pointerup','pointercancel'].forEach(function(t){popupElement.addEventListener(t,function(){dragStart=null;});});
+let markersMode='all';
+function setMarkersMode(mode){
+  markersMode=mode;
+  markerLayer.setVisible(mode==='all');
+  selectedLayer.setVisible(mode!=='none');
+  document.getElementById('toggleMarkers').setAttribute('aria-pressed',String(mode==='all'));
+  if(mode==='none'){popupOverlay.setPosition(undefined);popupElement.style.display='none';}
+}
+document.getElementById('toggleMarkers').addEventListener('click',function(){
+  setMarkersMode(markersMode==='all'?'none':'all');
+});
+function readFileText(file){
+  return new Promise(function(resolve,reject){
+    const reader=new FileReader();
+    reader.onload=function(){resolve(String(reader.result).replace(/^\uFEFF/,''));};
+    reader.onerror=function(){reject(new Error('bestand kon niet worden gelezen'));};
+    reader.readAsText(file);
+  });
+}
 let selected = null;
 const storageKey = 'historischeKaartOmmen';
 const statusBox = document.getElementById('status');
@@ -249,7 +296,139 @@ function wmtsCapabilitiesUrl(baseUrl) {
   return baseUrl + '/WMTS/1.0.0/WMTSCapabilities.xml';
 }
 
+let currentYear=null, currentWmtsOptions=null;
+const shiftKey='kaartVerschuivingen';
+function getShifts(){try{return JSON.parse(localStorage.getItem(shiftKey))||{};}catch(e){return{};}}
+function getShift(year){const sh=getShifts()[year];return sh?{dx:Number(sh.dx)||0,dy:Number(sh.dy)||0}:{dx:0,dy:0};}
+function fmtDeg(v){return (v>0?'+':'')+v.toFixed(6)+'\u00B0';}
+function yearLabel(y){return y==='minuutplan'?'Kadastrale minuutplan 1811-1832':'Kaart '+y;}
+function updateShiftReadout(){
+  const el=document.getElementById('shiftReadout');
+  if(!currentYear){el.textContent='';return;}
+  const sh=getShift(currentYear);
+  const c=rdToLonLat(centerRD[0],centerRD[1]);
+  const d=rdToLonLat(centerRD[0]+sh.dx,centerRD[1]+sh.dy);
+  el.textContent=yearLabel(currentYear)+': lengte '+fmtDeg(d[0]-c[0])+' ('+(sh.dx>0?'+':'')+sh.dx+' m oost), breedte '+fmtDeg(d[1]-c[1])+' ('+(sh.dy>0?'+':'')+sh.dy+' m noord)';
+}
+
+let minuutplanLayerName=null, minuutplanDiscovery=null;
+const MINUUT_CORR={"MIN04041B02":"MIN04041B03","MIN04041B03":"MIN04041B02"};
+function setMinuutplanSource(sh){
+  historicalLayer.setSource(new ol.source.TileWMS({
+    url:'https://services.rce.geovoorziening.nl/misc/wms',
+    params:{LAYERS:minuutplanLayerName,FORMAT:'image/png',TRANSPARENT:true,VERSION:'1.3.0'},
+    projection:rdProjection,
+    attributions:'Kadastrale minuutplan 1811-1832 \u00A9 Rijksdienst voor het Cultureel Erfgoed',
+    tileGrid:new ol.tilegrid.TileGrid({
+      origin:[-285401.92+sh.dx,903401.92+sh.dy],
+      resolutions:resolutions,tileSize:256})
+  }));
+  document.getElementById('shiftStatus').textContent='RCE-laag: '+minuutplanLayerName;
+}
+function loadMinuutplanLayer(sh){
+  if(minuutplanLayerName){setMinuutplanSource(sh);return;}
+  if(!minuutplanDiscovery){
+    minuutplanDiscovery=fetch('https://services.rce.geovoorziening.nl/misc/wms?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0')
+      .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text();})
+      .then(function(xml){
+        const doc=new DOMParser().parseFromString(xml,'text/xml');
+        const layers=[];
+        doc.querySelectorAll('Layer').forEach(function(l){
+          const name=l.querySelector(':scope > Name');
+          const title=l.querySelector(':scope > Title');
+          if(name&&name.textContent)layers.push({name:name.textContent.trim(),title:title?title.textContent.trim():''});
+        });
+        const cand=layers.filter(function(l){return /minuut/i.test(l.name+' '+l.title);});
+        const sheets=cand.filter(function(l){return !/begrenzing/i.test(l.name+' '+l.title);});
+        const pick=sheets[0]||cand[0];
+        if(!pick)throw new Error('geen minuutplanlaag in RCE-dienst; lagen: '+layers.map(function(l){return l.name;}).join(', '));
+        minuutplanLayerName=pick.name;
+        return pick;
+      });
+  }
+  minuutplanDiscovery.then(function(){if(currentYear==='minuutplan')setMinuutplanSource(getShift('minuutplan'));})
+    .catch(function(e){
+      minuutplanDiscovery=null;
+      document.getElementById('shiftStatus').textContent='Minuutplan laden mislukt: '+e.message;
+    });
+}
+function applyShift(){
+  updateShiftReadout();
+  if(!currentYear) return;
+  const sh=getShift(currentYear);
+  if(currentYear==='minuutplan'){
+    loadMinuutplanLayer(sh);
+    return;
+  }
+  if(!currentWmtsOptions) return;
+  const grid=currentWmtsOptions.tileGrid;
+  const origin=grid.getOrigin(0);
+  const opts=Object.assign({},currentWmtsOptions);
+  opts.tileGrid=new ol.tilegrid.WMTS({
+    origin:[origin[0]+sh.dx,origin[1]+sh.dy],
+    resolutions:grid.getResolutions(),
+    matrixIds:grid.getMatrixIds(),
+    tileSize:grid.getTileSize(0)
+  });
+  historicalLayer.setSource(new ol.source.WMTS(opts));
+}
+function changeShift(dx,dy){
+  if(!currentYear) return;
+  const shifts=getShifts(); const sh=getShift(currentYear);
+  sh.dx+=dx; sh.dy+=dy; shifts[currentYear]=sh;
+  localStorage.setItem(shiftKey,JSON.stringify(shifts));
+  applyShift();
+}
+document.querySelectorAll('[data-shift]').forEach(function(btn){
+  btn.addEventListener('click',function(){
+    const step=Number(document.getElementById('shiftStep').value);
+    const parts=btn.getAttribute('data-shift').split(',');
+    changeShift(Number(parts[0])*step,Number(parts[1])*step);
+  });
+});
+document.getElementById('shiftReset').addEventListener('click',function(){
+  if(!currentYear) return;
+  const shifts=getShifts(); delete shifts[currentYear];
+  localStorage.setItem(shiftKey,JSON.stringify(shifts));
+  applyShift();
+});
+document.getElementById('exportShifts').addEventListener('click',function(){
+  const blob=new Blob([JSON.stringify(getShifts(),null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='kaartverschuivingen-'+new Date().toISOString().slice(0,10)+'.json';
+  a.click(); URL.revokeObjectURL(a.href);
+});
+document.getElementById('importShifts').addEventListener('click',function(){
+  document.getElementById('importShiftFile').click();
+});
+document.getElementById('importShiftFile').addEventListener('change',function(){
+  const file=this.files[0]; this.value=''; if(!file) return;
+  const status=document.getElementById('shiftStatus');
+  readFileText(file).then(function(text){
+    const imported=JSON.parse(text);
+    if(!imported||typeof imported!=='object'||Array.isArray(imported)) throw new Error('geen verschuivingenobject');
+    const shifts=getShifts(); let count=0;
+    Object.keys(imported).forEach(function(year){
+      const sh=imported[year];
+      if(!sh||!isFinite(sh.dx)||!isFinite(sh.dy)) return;
+      shifts[year]={dx:Number(sh.dx),dy:Number(sh.dy)}; count++;
+    });
+    if(!count) throw new Error('geen geldige verschuivingen in bestand');
+    localStorage.setItem(shiftKey,JSON.stringify(shifts));
+    applyShift();
+    status.textContent=count+' kaartverschuiving(en) geimporteerd.';
+  }).catch(function(e){status.textContent='Import mislukt: '+e.message;});
+});
 async function setYear(year) {
+  if(String(year)==='minuutplan'){
+    currentYear='minuutplan'; currentWmtsOptions=null;
+    applyShift();
+    historicalLayer.setOpacity(Number(document.getElementById('opacity').value)/100);
+    historicalLayer.setVisible(true);
+    setStatus('Kadastrale minuutplan 1811-1832 (RCE) als transparante laag boven OpenStreetMap ingesteld.',false);
+    return;
+  }
+
   setStatus('Historische kaart ' + year + ' wordt geladen…', false);
   historicalLayer.setVisible(false);
   try {
@@ -264,9 +443,10 @@ async function setYear(year) {
       style: 'default'
     });
     if (!options) throw new Error('De WMTS-laag of het tegelraster is niet gevonden.');
-    // NIET overschrijven: capabilities geven EPSG:3857, dat is correct.
+    options.projection = rdProjection;
     options.crossOrigin = 'anonymous';
-    historicalLayer.setSource(new ol.source.WMTS(options));
+    currentYear=String(year); currentWmtsOptions=options;
+    applyShift();
     historicalLayer.setOpacity(Number(document.getElementById('opacity').value) / 100);
     historicalLayer.setVisible(true);
     setStatus('Historische kaart ' + year + ' is als transparante laag boven OpenStreetMap ingesteld.', false);
@@ -283,10 +463,9 @@ function lonLatToRD(lon, lat) {
   return proj4('EPSG:4326', 'EPSG:28992', [lon, lat]);
 }
 function lonLatToMap(lon, lat) { return ol.proj.fromLonLat([lon, lat]); }
-function showCoordinates(coordinate) { // coordinate = EPSG:3857 (kaart)
-  const lonLat = ol.proj.toLonLat(coordinate);
-  const rd = lonLatToRD(lonLat[0], lonLat[1]);
-  const x = rd[0], y = rd[1];
+function showCoordinates(coordinate) {
+  const lonLat = rdToLonLat(coordinate[0], coordinate[1]);
+  const x = coordinate[0], y = coordinate[1];
   const lon = lonLat[0], lat = lonLat[1];
   selected = { x, y, lat, lon };
   document.getElementById('coordinates').innerHTML =
@@ -309,7 +488,6 @@ map.on('singleclick', function(event) {
     popupOverlay.setPosition(undefined);
     popupElement.style.display = 'none';
     showCoordinates(event.coordinate);
-    if(currentYear==='minuutplan')minuutplanAt(event.coordinate);
   }
 });
 
@@ -333,8 +511,8 @@ document.getElementById('opacityFullscreen').addEventListener('input', function(
 document.getElementById('myLocation').addEventListener('click', function() {
   if (!navigator.geolocation) { alert('GPS niet beschikbaar.'); return; }
   navigator.geolocation.getCurrentPosition(function(position) {
-    const coordinate = lonLatToMap(position.coords.longitude, position.coords.latitude);
-    map.getView().animate({ center: coordinate, zoom: 17, duration: 500 });
+    const coordinate = lonLatToRD(position.coords.longitude, position.coords.latitude);
+    map.getView().animate({ center: coordinate, resolution: resolutions[10], duration: 500 });
     showCoordinates(coordinate);
   }, function(error) {
     alert('GPS-fout: ' + error.message);
@@ -370,13 +548,42 @@ function escapeHtml(value) {
     return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
   });
 }
+document.getElementById('exportMarkers').addEventListener('click',function(){
+  const blob=new Blob([JSON.stringify(getNotes(),null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='markeringen-'+new Date().toISOString().slice(0,10)+'.json';
+  a.click(); URL.revokeObjectURL(a.href);
+});
+document.getElementById('importMarkers').addEventListener('click',function(){
+  document.getElementById('importFile').click();
+});
+document.getElementById('importFile').addEventListener('change',function(){
+  const file=this.files[0]; this.value=''; if(!file) return;
+  const status=document.getElementById('importStatus');
+  readFileText(file).then(function(text){
+    const imported=JSON.parse(text);
+    if(!Array.isArray(imported)) throw new Error('geen lijst met markeringen');
+    const notes=getNotes(); let added=0;
+    imported.forEach(function(n){
+      if(!n||!isFinite(n.lat)||!isFinite(n.lon)) return;
+      if(notes.some(function(m){return Math.abs(m.lat-n.lat)<1e-9&&Math.abs(m.lon-n.lon)<1e-9&&(m.title||'')===(n.title||'');})) return;
+      const rd=lonLatToRD(Number(n.lon),Number(n.lat));
+      notes.push({title:String(n.title||''),description:String(n.description||''),
+        x:isFinite(n.x)?Number(n.x):rd[0],y:isFinite(n.y)?Number(n.y):rd[1],
+        lat:Number(n.lat),lon:Number(n.lon),year:n.year||''}); added++;
+    });
+    localStorage.setItem(storageKey,JSON.stringify(notes));
+    drawNotes(); setMarkersMode('all');
+    status.textContent=added+' markering(en) geimporteerd.';
+  }).catch(function(e){status.textContent='Import mislukt: '+e.message;});
+});
 function drawNotes() {
   markerSource.clear();
   const box = document.getElementById('saved');
   const notes = getNotes();
   box.innerHTML = '';
   notes.forEach(function(note, index) {
-    const coordinate = lonLatToMap(note.lon, note.lat);
+    const coordinate = lonLatToRD(note.lon, note.lat);
     const feature = new ol.Feature(new ol.geom.Point(coordinate));
     feature.set('noteIndex', index);
     markerSource.addFeature(feature);
@@ -397,9 +604,9 @@ function drawNotes() {
 function showNote(index) {
   const note = getNotes()[index];
   if (!note) return;
-  const coordinate = lonLatToMap(note.lon, note.lat);
+  const coordinate = lonLatToRD(note.lon, note.lat);
   // Vaste, sterke vergroting bij het openen van een opgeslagen markering.
-  map.getView().animate({ center: coordinate, zoom: 18, duration: 600 });
+  map.getView().animate({ center: coordinate, resolution: resolutions[12], duration: 600 });
   selected = { x: Number(note.x), y: Number(note.y), lat: Number(note.lat), lon: Number(note.lon) };
   selectedSource.clear();
   selectedSource.addFeature(new ol.Feature(new ol.geom.Point(coordinate)));
@@ -414,6 +621,8 @@ function showNote(index) {
     '<div style="margin-top:10px"><b>GPS-coördinaten</b><br>' +
     'Breedtegraad: ' + Number(note.lat).toFixed(6) + '<br>' +
     'Lengtegraad: ' + Number(note.lon).toFixed(6) + '</div>'; 
+  setMarkersMode('single');
+  popupOverlay.setOffset([0,-52]);
   popupElement.style.display = 'block';
   popupOverlay.setPosition(coordinate);
 }
@@ -453,17 +662,6 @@ setYear('1900');
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW:', e)));
 }
-let deferredInstall = null;
-window.addEventListener('beforeinstallprompt', e => {
-  e.preventDefault(); deferredInstall = e;
-  document.getElementById('installApp').style.display = '';
-});
-document.getElementById('installApp').addEventListener('click', async () => {
-  if (!deferredInstall) return;
-  deferredInstall.prompt(); await deferredInstall.userChoice;
-  deferredInstall = null;
-  document.getElementById('installApp').style.display = 'none';
-});
 </script>
 </body>
 </html>
