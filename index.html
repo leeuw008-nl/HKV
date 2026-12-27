@@ -93,7 +93,6 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
   </select>
   <button class="secondary" id="myLocation">Mijn GPS-positie</button>
   <button class="secondary" id="toggleMarkers" aria-pressed="true" title="Alle spelden tonen of verbergen">Mijn opgeslagen markeringen</button>
-  <button class="secondary" id="installApp" style="display:none">App installeren</button>
   <label for="opacity">Transparantie:</label>
   <input id="opacity" type="range" min="0" max="100" step="1" value="82">
   <span id="opacityValue" class="small">82%</span>
@@ -124,6 +123,10 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
   </div>
   <p class="small">RD-coördinaten in meters (EPSG:28992). GPS-coördinaten in WGS84.</p>
   <h3>Mijn opgeslagen markeringen</h3>
+  <button class="secondary" id="exportMarkers">Exporteren</button>
+  <button class="secondary" id="importMarkers">Importeren</button>
+  <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+  <span id="importStatus" class="small"></span>
   <div id="saved"></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/proj4@2.11.0/dist/proj4.js"></script>
@@ -177,7 +180,7 @@ const isLocalFile=location.protocol==='file:';
 const baseLayer=new ol.layer.Tile({source:isLocalFile?new ol.source.XYZ({url:'https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:28992/{z}/{x}/{y}.png',attributions:'Kaartgegevens &copy; Kadaster / PDOK',projection:rdProjection,tileGrid:new ol.tilegrid.TileGrid({origin:[-285401.92,903401.92],resolutions:[3440.64,1720.32,860.16,430.08,215.04,107.52,53.76,26.88,13.44,6.72,3.36,1.68,0.84,0.42,0.21],tileSize:256})}):new ol.source.OSM(),opacity:1});
 const historicalLayer = new ol.layer.Tile({ opacity: 0.82, visible: false });
 
-function pinStyle(c,l){var svg='<svg xmlns="http://www.w3.org/2000/svg" width="36" height="56" viewBox="0 0 36 56"><defs><radialGradient id="g" cx="35%" cy="30%" r="80%"><stop offset="0%" stop-color="'+l+'"/><stop offset="100%" stop-color="'+c+'"/></radialGradient></defs><path d="M16.5 24 L18 55 L19.5 24 Z" fill="#9aa3ab" stroke="#6b7278" stroke-width="0.7"/><circle cx="18" cy="14" r="13" fill="url(#g)"/><ellipse cx="13" cy="8" rx="4.5" ry="3" fill="#fff" opacity="0.75"/></svg>';return new ol.style.Style({image:new ol.style.Icon({src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg),anchor:[0.5,0.982],anchorXUnits:'fraction',anchorYUnits:'fraction'})});}
+function pinStyle(color,light){var id='g'+color.slice(1);var svg='<svg xmlns="http://www.w3.org/2000/svg" width="36" height="64" viewBox="0 0 36 64">'+'<defs><radialGradient id="'+id+'" cx="35%" cy="30%" r="80%">'+'<stop offset="0%" stop-color="'+light+'"/><stop offset="55%" stop-color="'+color+'"/>'+'<stop offset="100%" stop-color="'+color+'"/></radialGradient></defs>'+'<path d="M16.5 24 L18 63 L19.5 24 Z" fill="#9aa3ab" stroke="#6b7278" stroke-width="0.7"/>'+'<circle cx="18" cy="14" r="13" fill="url(#'+id+')"/>'+'<ellipse cx="13" cy="8" rx="4.5" ry="3" fill="#fff" opacity="0.75"/></svg>';return new ol.style.Style({image:new ol.style.Icon({src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg),anchor:[0.5,0.984],scale:0.8})});}
 const markerSource = new ol.source.Vector();
 const markerLayer = new ol.layer.Vector({
   source: markerSource,
@@ -373,6 +376,40 @@ function escapeHtml(value) {
     return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
   });
 }
+document.getElementById('exportMarkers').addEventListener('click',function(){
+  const notes=getNotes();
+  const blob=new Blob([JSON.stringify(notes,null,2)],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='markeringen-'+new Date().toISOString().slice(0,10)+'.json';
+  a.click(); URL.revokeObjectURL(a.href);
+});
+document.getElementById('importMarkers').addEventListener('click',function(){
+  document.getElementById('importFile').click();
+});
+document.getElementById('importFile').addEventListener('change',function(){
+  const file=this.files[0]; this.value='';
+  if(!file) return;
+  const status=document.getElementById('importStatus');
+  file.text().then(function(text){
+    let imported=JSON.parse(text);
+    if(!Array.isArray(imported)) throw new Error('geen lijst');
+    const notes=getNotes(); let added=0;
+    imported.forEach(function(n){
+      if(!n || !isFinite(n.lat) || !isFinite(n.lon)) return;
+      const dup=notes.some(function(m){return Math.abs(m.lat-n.lat)<1e-9 && Math.abs(m.lon-n.lon)<1e-9 && (m.title||'')===(n.title||'');});
+      if(dup) return;
+      const rd=lonLatToRD(Number(n.lon),Number(n.lat));
+      notes.push({title:String(n.title||''),description:String(n.description||''),
+        x:isFinite(n.x)?Number(n.x):rd[0],y:isFinite(n.y)?Number(n.y):rd[1],
+        lat:Number(n.lat),lon:Number(n.lon),year:n.year||''});
+      added++;
+    });
+    localStorage.setItem(storageKey,JSON.stringify(notes));
+    drawNotes(); setMarkersMode('all');
+    status.textContent=added+' markering(en) geimporteerd.';
+  }).catch(function(){status.textContent='Import mislukt: geen geldig markeringenbestand.';});
+});
 function drawNotes() {
   markerSource.clear();
   const box = document.getElementById('saved');
@@ -458,17 +495,6 @@ setYear('1900');
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW:', e)));
 }
-let deferredInstall = null;
-window.addEventListener('beforeinstallprompt', e => {
-  e.preventDefault(); deferredInstall = e;
-  document.getElementById('installApp').style.display = '';
-});
-document.getElementById('installApp').addEventListener('click', async () => {
-  if (!deferredInstall) return;
-  deferredInstall.prompt(); await deferredInstall.userChoice;
-  deferredInstall = null;
-  document.getElementById('installApp').style.display = 'none';
-});
 </script>
 </body>
 </html>
