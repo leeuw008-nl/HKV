@@ -187,8 +187,7 @@ function pinStyle(color) {
     '<circle cx="18" cy="17" r="6" fill="#ffffff"/></svg>';
   return new ol.style.Style({ image: new ol.style.Icon({
     src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg),
-    anchor: [0.5, 1], anchorXUnits: 'fraction', anchorYUnits: 'fraction', scale: 0.85
-  })});
+    anchor: [0.5, 1], scale: 0.85 }) });
 }
 const markerSource = new ol.source.Vector();
 const markerLayer = new ol.layer.Vector({
@@ -220,31 +219,29 @@ const popupElement = document.getElementById('markerPopup');
 const popupOverlay = new ol.Overlay({
   element: popupElement,
   positioning: 'bottom-center',
-  offset: [0, -46],
+  offset: [0, -30],
   stopEvent: true,
   autoPan: { margin: 76, animation: { duration: 300 } }
 });
 map.addOverlay(popupOverlay);
-// Info-window verslepen (muis en touch): verplaatst alleen het window,
-// de speld blijft op de echte locatie staan.
+document.getElementById('closeMarkerPopup').addEventListener('click', function() {
+  popupOverlay.setPosition(undefined);
+  popupElement.style.display = 'none';
+});
 let popupDrag = null;
 popupElement.addEventListener('pointerdown', function(e) {
   if (e.target.closest('.map-popup-close')) return;
-  const off = popupOverlay.getOffset();
+  const off = popupOverlay.getOffset() || [0, -42];
   popupDrag = { x: e.clientX, y: e.clientY, ox: off[0], oy: off[1] };
   popupElement.setPointerCapture(e.pointerId);
-  e.preventDefault();
 });
 popupElement.addEventListener('pointermove', function(e) {
   if (!popupDrag) return;
   popupOverlay.setOffset([popupDrag.ox + e.clientX - popupDrag.x,
                           popupDrag.oy + e.clientY - popupDrag.y]);
 });
-['pointerup','pointercancel'].forEach(t =>
-  popupElement.addEventListener(t, () => { popupDrag = null; }));
-document.getElementById('closeMarkerPopup').addEventListener('click', function() {
-  popupOverlay.setPosition(undefined);
-  popupElement.style.display = 'none';
+['pointerup','pointercancel'].forEach(function(t) {
+  popupElement.addEventListener(t, function() { popupDrag = null; });
 });
 
 let selected = null;
@@ -294,7 +291,7 @@ function rdToLonLat(x, y) {
 function lonLatToRD(lon, lat) {
   return proj4('EPSG:4326', 'EPSG:28992', [lon, lat]);
 }
-function lonLatToRD(lon, lat) { return ol.proj.fromLonLat([lon, lat]); }
+function lonLatToMap(lon, lat) { return ol.proj.fromLonLat([lon, lat]); }
 function showCoordinates(coordinate) {
   const lonLat = rdToLonLat(coordinate[0], coordinate[1]);
   const x = coordinate[0], y = coordinate[1];
@@ -425,7 +422,7 @@ function showNote(index) {
     'Breedtegraad: ' + Number(note.lat).toFixed(6) + '<br>' +
     'Lengtegraad: ' + Number(note.lon).toFixed(6) + '</div>'; 
   popupElement.style.display = 'block';
-  popupOverlay.setOffset([0, -46]); // terug naar standaardplek boven de speld
+  popupOverlay.setOffset([0, -42]);
   popupOverlay.setPosition(coordinate);
 }
 function deleteNote(index) {
