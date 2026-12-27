@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Historische Kaartverkenner Ommen</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#173f66">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Kaartverkenner">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<style>
+html { min-height:100%; overflow-y:auto; }
+body { margin:0; padding:0; min-height:100vh; overflow-y:auto; font-family:Arial,sans-serif; background:#f3f5f7; color:#222; }
+header { background:#173f66; color:white; padding:14px; }
+header h2 { margin:0 0 5px; font-size:19px; }
+.toolbar { background:white; padding:10px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+button, select, input, textarea { padding:9px; border:1px solid #bbb; border-radius:5px; font-size:14px; }
+button { background:#174f7a; color:white; border:0; cursor:pointer; }
+.secondary { background:#e7edf2; color:#173f66; }
+#map { height:54vh; min-height:320px; width:100%; background:#e8edf0; position:relative; }
+.map-popup { position:relative; box-sizing:border-box; display:inline-block; width:max-content; max-width:min(320px,78vw); min-width:0; background:#fff; border:1px solid #8a9aaa; border-radius:8px; padding:10px 30px 10px 12px; box-shadow:0 3px 14px #0005; font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
+.map-popup strong { display:block; color:#173f66; font-size:14px; margin:0 0 4px; padding-right:2px; }
+.map-popup-close { position:absolute; top:3px; right:4px; width:24px; height:24px; padding:0; margin:0; border:0; border-radius:50%; background:transparent; color:#555; font-size:21px; line-height:22px; cursor:pointer; }
+.map-popup-close:hover { background:#e9eef2; color:#173f66; }
+#map:fullscreen { width:100vw; height:100vh; min-height:100vh; background:#e8edf0; }
+#map:-webkit-full-screen { width:100vw; height:100vh; min-height:100vh; }
+.ol-full-screen { top:.5em; right:.5em; left:auto; }
+.ol-zoom { top:.5em; left:.5em; }
+.fullscreen-opacity { display:none; position:absolute; z-index:2000; left:50%; bottom:14px; transform:translateX(-50%); align-items:center; gap:9px; width:min(440px, calc(100% - 28px)); box-sizing:border-box; padding:9px 12px; border-radius:8px; background:rgba(255,255,255,.96); box-shadow:0 2px 10px #0005; color:#222; font-size:13px; }
+.fullscreen-opacity input { flex:1; min-width:50px; padding:0; }
+#map:fullscreen .fullscreen-opacity, #map:-webkit-full-screen .fullscreen-opacity { display:flex; }
+.zoom-setting { display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:13px; }
+.panel { min-height:32vh; }
+@media (max-width:600px) { .toolbar { align-items:flex-start; } #map { height:50vh; min-height:300px; } button, select, input { max-width:100%; } }
+.panel { background:white; padding:12px; }
+#coordinates { line-height:1.7; font-size:14px; margin:8px 0; }
+#form { display:none; margin-top:10px; }
+#form input, #form textarea { display:block; width:95%; margin-bottom:8px; }
+#form textarea { height:65px; }
+.note { border-bottom:1px solid #ddd; padding:9px 0; font-size:13px; }
+.note summary { cursor:pointer; font-weight:bold; color:#173f66; }
+.note-details { padding:8px 0 2px 12px; line-height:1.5; }
+.note button { cursor:pointer; margin-top:7px; }
+.small { font-size:12px; color:#666; }
+#status { display:none; }
+.ol-control button { background:#174f7a; }
+</style>
+</head>
+<body>
+<header>
+  <h2>Historische Kaartverkenner</h2>
+</header>
+<div class="toolbar">
+  <label for="year">Kaartjaar:</label>
+  <select id="year">
+    <option value="1823_1829">1823–1829</option>
+    <option value="1850">1850</option>
+    <option value="1870">1870</option>
+    <option value="1880">1880</option>
+    <option value="1882">1882</option>
+    <option value="1886">1886</option>
+    <option value="1890">1890</option>
+    <option value="1900" selected>1900</option>
+    <option value="1901">1901</option>
+    <option value="1904">1904</option>
+    <option value="1908">1908</option>
+    <option value="1910">1910</option>
+    <option value="1914">1914</option>
+    <option value="1915">1915</option>
+    <option value="1920">1920</option>
+    <option value="1922">1922</option>
+    <option value="1925">1925</option>
+    <option value="1930">1930</option>
+    <option value="1935">1935</option>
+    <option value="1936">1936</option>
+    <option value="1938">1938</option>
+    <option value="1940">1940</option>
+    <option value="1950">1950</option>
+    <option value="1970">1970</option>
+    <option value="1980">1980</option>
+    <option value="1998">1998</option>
+    <option value="2000">2000</option>
+    <option value="2018">2018</option>
+    <option value="2020">2020</option>
+    <option value="2023">2023</option>
+    <option value="2024">2024</option>
+  </select>
+  <button class="secondary" id="myLocation">Mijn GPS-positie</button>
+  <button class="secondary" id="installApp" style="display:none">App installeren</button>
+  <label for="opacity">Transparantie:</label>
+  <input id="opacity" type="range" min="0" max="100" step="1" value="82">
+  <span id="opacityValue" class="small">82%</span>
+</div>
+<div id="status">Kaart wordt geladen…</div>
+<div id="map">
+  <div id="markerPopup" class="map-popup" style="display:none">
+    <button type="button" class="map-popup-close" id="closeMarkerPopup" aria-label="Info-venster sluiten" title="Sluiten">×</button>
+    <div id="markerPopupContent"></div>
+  </div>
+  <div class="fullscreen-opacity" id="fullscreenOpacityControl">
+    <label for="opacityFullscreen">Transparantie</label>
+    <input id="opacityFullscreen" type="range" min="0" max="100" step="1" value="82" aria-label="Transparantie historische kaart">
+    <span id="opacityFullscreenValue">82%</span>
+  </div>
+</div>
+<div class="panel">
+  <h3>Gekozen kaartpunt</h3>
+  <div id="coordinates">Klik op de kaart om de coördinaten op te halen.</div>
+  <button id="addMarker">Markering toevoegen</button>
+  <button class="secondary" id="copyCoordinates">Coördinaten kopiëren</button>
+  <div id="form">
+    <h3>Nieuwe aantekening</h3>
+    <input id="title" placeholder="Titel">
+    <textarea id="description" placeholder="Aantekening"></textarea>
+    <button id="saveMarker">Opslaan</button>
+    <button class="secondary" id="cancelMarker">Annuleren</button>
+  </div>
+  <p class="small">RD-coördinaten in meters (EPSG:28992). GPS-coördinaten in WGS84.</p>
+  <h3>Mijn opgeslagen markeringen</h3>
+  <div id="saved"></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/proj4@2.11.0/dist/proj4.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/ol@10.6.1/dist/ol.js"></script>
+<script>
+'use strict';
+
+// Nederlands Rijksdriehoeksstelsel (RD New)
+proj4.defs('EPSG:28992', '+proj=sterea +lat_0=52.15616055555555 +lon_0=5.38763888888889 +k=0.9999079 +x_0=155000 +y_0=463000 +ellps=bessel +towgs84=565.4171,50.3319,465.5524,0,0,0,0 +units=m +no_defs');
+ol.proj.proj4.register(proj4);
+const rdProjection = ol.proj.get('EPSG:28992');
+rdProjection.setExtent([-7000, 289000, 300000, 629000]);
+
+const services = {
+  '1823_1829': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1823_1829/MapServer',
+  '1850': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1850/MapServer',
+  '1870': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1870/MapServer',
+  '1880': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1880/MapServer',
+  '1882': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1882/MapServer',
+  '1886': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1886/MapServer',
+  '1890': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1890/MapServer',
+  '1900': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1900/MapServer',
+  '1901': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1901/MapServer',
+  '1904': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1904/MapServer',
+  '1908': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1908/MapServer',
+  '1910': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1910/MapServer',
+  '1914': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1914/MapServer',
+  '1915': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1915/MapServer',
+  '1920': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1920/MapServer',
+  '1922': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1922/MapServer',
+  '1925': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1925/MapServer',
+  '1930': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1930/MapServer',
+  '1935': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1935/MapServer',
+  '1936': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1936/MapServer',
+  '1938': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1938/MapServer',
+  '1940': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1940/MapServer',
+  '1950': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1950/MapServer',
+  '1970': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1970/MapServer',
+  '1980': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1980/MapServer',
+  '1998': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_1998/MapServer',
+  '2000': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_2000/MapServer',
+  '2018': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_2018/MapServer',
+  '2020': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_2020/MapServer',
+  '2023': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_2023/MapServer',
+  '2024': 'https://tiles.arcgis.com/tiles/nSZVuSZjHpEZZbRo/arcgis/rest/services/Historische_tijdreis_2024/MapServer'
+};
+
+// ArcGIS WMTS (default028mm) en OSM zijn beide EPSG:3857. Gebruik die als
+// kaartprojectie; RD wordt alleen gebruikt voor coördinaatweergave/opslag.
+const centerMap = ol.proj.fromLonLat([6.4200, 52.5185]);
+
+// View in EPSG:3857: OSM en historische WMTS vallen dan 1-op-1 samen.
+const baseLayer = new ol.layer.Tile({
+  source: new ol.source.OSM(),
+  opacity: 1
+});
+const historicalLayer = new ol.layer.Tile({ opacity: 0.82, visible: false });
+
+const markerSource = new ol.source.Vector();
+const markerLayer = new ol.layer.Vector({
+  source: markerSource,
+  style: new ol.style.Style({
+    image: new ol.style.Circle({
+      radius: 7,
+      fill: new ol.style.Fill({ color: '#d52b2b' }),
+      stroke: new ol.style.Stroke({ color: '#ffffff', width: 2 })
+    })
+  })
+});
+const selectedSource = new ol.source.Vector();
+const selectedLayer = new ol.layer.Vector({
+  source: selectedSource,
+  style: new ol.style.Style({
+    image: new ol.style.Circle({
+      radius: 8,
+      fill: new ol.style.Fill({ color: '#1769aa' }),
+      stroke: new ol.style.Stroke({ color: '#ffffff', width: 3 })
+    })
+  })
+});
+
+const map = new ol.Map({
+  target: 'map',
+  layers: [baseLayer, historicalLayer, markerLayer, selectedLayer],
+  view: new ol.View({
+    projection: 'EPSG:3857',
+    center: centerMap,
+    zoom: 13,
+    maxZoom: 19
+  }),
+  controls: ol.control.defaults.defaults().extend([new ol.control.FullScreen({
+    tipLabel: 'Volledig scherm',
+    label: '⛶',
+    labelActive: '×'
+  })])
+});
+
+// Popup voor de volledige gegevens van een opgeslagen markering.
+const popupElement = document.getElementById('markerPopup');
+const popupOverlay = new ol.Overlay({
+  element: popupElement,
+  positioning: 'bottom-center',
+  offset: [0, -30],
+  stopEvent: true,
+  autoPan: { margin: 76, animation: { duration: 300 } }
+});
+map.addOverlay(popupOverlay);
+document.getElementById('closeMarkerPopup').addEventListener('click', function() {
+  popupOverlay.setPosition(undefined);
+  popupElement.style.display = 'none';
+});
+
+let selected = null;
+const storageKey = 'historischeKaartOmmen';
+const statusBox = document.getElementById('status');
+
+function setStatus(message, isError) {
+  statusBox.textContent = message;
+  statusBox.style.background = isError ? '#fde8e7' : '#fff8df';
+  statusBox.style.color = isError ? '#8a1c16' : '#654d00';
+}
+
+function wmtsCapabilitiesUrl(baseUrl) {
+  return baseUrl + '/WMTS/1.0.0/WMTSCapabilities.xml';
+}
+
+async function setYear(year) {
+  setStatus('Historische kaart ' + year + ' wordt geladen…', false);
+  historicalLayer.setVisible(false);
+  try {
+    const baseUrl = services[year];
+    const response = await fetch(wmtsCapabilitiesUrl(baseUrl));
+    if (!response.ok) throw new Error('WMTS-informatie niet bereikbaar (HTTP ' + response.status + ').');
+    const xmlText = await response.text();
+    const capabilities = new ol.format.WMTSCapabilities().read(xmlText);
+    const options = ol.source.WMTS.optionsFromCapabilities(capabilities, {
+      layer: 'Historische_tijdreis_' + year,
+      matrixSet: 'default028mm',
+      style: 'default'
+    });
+    if (!options) throw new Error('De WMTS-laag of het tegelraster is niet gevonden.');
+    // NIET overschrijven: capabilities geven EPSG:3857, dat is correct.
+    options.crossOrigin = 'anonymous';
+    historicalLayer.setSource(new ol.source.WMTS(options));
+    historicalLayer.setOpacity(Number(document.getElementById('opacity').value) / 100);
+    historicalLayer.setVisible(true);
+    setStatus('Historische kaart ' + year + ' is als transparante laag boven OpenStreetMap ingesteld.', false);
+  } catch (error) {
+    console.error(error);
+    setStatus('Historische kaart ' + year + ' kon niet worden geladen: ' + error.message, true);
+  }
+}
+
+function rdToLonLat(x, y) {
+  return proj4('EPSG:28992', 'EPSG:4326', [x, y]);
+}
+function lonLatToRD(lon, lat) {
+  return proj4('EPSG:4326', 'EPSG:28992', [lon, lat]);
+}
+function lonLatToMap(lon, lat) { return ol.proj.fromLonLat([lon, lat]); }
+function showCoordinates(coordinate) { // coordinate = EPSG:3857 (kaart)
+  const lonLat = ol.proj.toLonLat(coordinate);
+  const rd = lonLatToRD(lonLat[0], lonLat[1]);
+  const x = rd[0], y = rd[1];
+  const lon = lonLat[0], lat = lonLat[1];
+  selected = { x, y, lat, lon };
+  document.getElementById('coordinates').innerHTML =
+    'RD-X: <b>' + x.toFixed(2) + '</b> m<br>' +
+    'RD-Y: <b>' + y.toFixed(2) + '</b> m<br>' +
+    'GPS-breedtegraad: <b>' + lat.toFixed(6) + '</b><br>' +
+    'GPS-lengtegraad: <b>' + lon.toFixed(6) + '</b>';
+  selectedSource.clear();
+  selectedSource.addFeature(new ol.Feature(new ol.geom.Point(coordinate)));
+}
+
+map.on('singleclick', function(event) {
+  let markerFeature = null;
+  map.forEachFeatureAtPixel(event.pixel, function(feature, layer) {
+    if (layer === markerLayer) { markerFeature = feature; return true; }
+  }, { hitTolerance: 8 });
+  if (markerFeature) {
+    showNote(Number(markerFeature.get('noteIndex')));
+  } else {
+    popupOverlay.setPosition(undefined);
+    popupElement.style.display = 'none';
+    showCoordinates(event.coordinate);
+  }
+});
+
+document.getElementById('year').addEventListener('change', function() {
+  setYear(this.value);
+});
+function updateTransparency(value) {
+  value = Math.max(0, Math.min(100, Number(value)));
+  historicalLayer.setOpacity(value / 100);
+  document.getElementById('opacity').value = value;
+  document.getElementById('opacityValue').textContent = value + '%';
+  document.getElementById('opacityFullscreen').value = value;
+  document.getElementById('opacityFullscreenValue').textContent = value + '%';
+}
+document.getElementById('opacity').addEventListener('input', function() {
+  updateTransparency(this.value);
+});
+document.getElementById('opacityFullscreen').addEventListener('input', function() {
+  updateTransparency(this.value);
+});
+document.getElementById('myLocation').addEventListener('click', function() {
+  if (!navigator.geolocation) { alert('GPS niet beschikbaar.'); return; }
+  navigator.geolocation.getCurrentPosition(function(position) {
+    const coordinate = lonLatToMap(position.coords.longitude, position.coords.latitude);
+    map.getView().animate({ center: coordinate, zoom: 17, duration: 500 });
+    showCoordinates(coordinate);
+  }, function(error) {
+    alert('GPS-fout: ' + error.message);
+  }, { enableHighAccuracy: true });
+});
+
+function getNotes() {
+  try { return JSON.parse(localStorage.getItem(storageKey) || '[]'); }
+  catch (e) { return []; }
+}
+function addMarker() {
+  if (!selected) { alert('Klik eerst op de kaart.'); return; }
+  document.getElementById('form').style.display = 'block';
+}
+function cancelMarker() {
+  document.getElementById('form').style.display = 'none';
+}
+function saveMarker() {
+  const title = document.getElementById('title').value.trim();
+  const description = document.getElementById('description').value.trim();
+  if (!title || !selected) { alert('Vul een titel in.'); return; }
+  const notes = getNotes();
+  notes.push({ title, description, lat: selected.lat, lon: selected.lon,
+    x: selected.x, y: selected.y, year: document.getElementById('year').value });
+  localStorage.setItem(storageKey, JSON.stringify(notes));
+  document.getElementById('title').value = '';
+  document.getElementById('description').value = '';
+  cancelMarker();
+  drawNotes();
+}
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, function(c) {
+    return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
+  });
+}
+function drawNotes() {
+  markerSource.clear();
+  const box = document.getElementById('saved');
+  const notes = getNotes();
+  box.innerHTML = '';
+  notes.forEach(function(note, index) {
+    const coordinate = lonLatToMap(note.lon, note.lat);
+    const feature = new ol.Feature(new ol.geom.Point(coordinate));
+    feature.set('noteIndex', index);
+    markerSource.addFeature(feature);
+    const div = document.createElement('details');
+    div.className = 'note';
+    div.innerHTML = '<summary>' + escapeHtml(note.title || 'Zonder titel') + '</summary>' +
+      '<div class="note-details">' +
+      (note.description ? '<div>' + escapeHtml(note.description).replace(/\n/g, '<br>') + '</div>' : '') +
+      '<div class="small" style="margin-top:6px"><b>GPS-coördinaten</b><br>' +
+      'Breedtegraad: ' + Number(note.lat).toFixed(6) + '<br>' +
+      'Lengtegraad: ' + Number(note.lon).toFixed(6) + '</div>' +
+      '<button type="button" data-show="' + index + '">Tonen op kaart</button> ' +
+      '<button type="button" class="secondary" data-delete="' + index + '">Verwijderen</button>' +
+      '</div>';
+    box.appendChild(div);
+  });
+}
+function showNote(index) {
+  const note = getNotes()[index];
+  if (!note) return;
+  const coordinate = lonLatToMap(note.lon, note.lat);
+  // Vaste, sterke vergroting bij het openen van een opgeslagen markering.
+  map.getView().animate({ center: coordinate, zoom: 18, duration: 600 });
+  selected = { x: Number(note.x), y: Number(note.y), lat: Number(note.lat), lon: Number(note.lon) };
+  selectedSource.clear();
+  selectedSource.addFeature(new ol.Feature(new ol.geom.Point(coordinate)));
+  document.getElementById('coordinates').innerHTML =
+    'RD-X: <b>' + Number(note.x).toFixed(2) + '</b> m<br>' +
+    'RD-Y: <b>' + Number(note.y).toFixed(2) + '</b> m<br>' +
+    'GPS-breedtegraad: <b>' + Number(note.lat).toFixed(6) + '</b><br>' +
+    'GPS-lengtegraad: <b>' + Number(note.lon).toFixed(6) + '</b>';
+  document.getElementById('markerPopupContent').innerHTML =
+    '<strong>' + escapeHtml(note.title || 'Zonder titel') + '</strong>' +
+    (note.description ? '<div style="margin-top:5px">' + escapeHtml(note.description).replace(/\n/g, '<br>') + '</div>' : '') +
+    '<div style="margin-top:10px"><b>GPS-coördinaten</b><br>' +
+    'Breedtegraad: ' + Number(note.lat).toFixed(6) + '<br>' +
+    'Lengtegraad: ' + Number(note.lon).toFixed(6) + '</div>'; 
+  popupElement.style.display = 'block';
+  popupOverlay.setPosition(coordinate);
+}
+function deleteNote(index) {
+  const notes = getNotes();
+  notes.splice(index, 1);
+  localStorage.setItem(storageKey, JSON.stringify(notes));
+  drawNotes();
+}
+document.getElementById('saved').addEventListener('click', function(event) {
+  const deleteButton = event.target.closest('[data-delete]');
+  if (deleteButton) {
+    deleteNote(Number(deleteButton.getAttribute('data-delete')));
+    return;
+  }
+  const showItem = event.target.closest('[data-show]');
+  if (showItem) showNote(Number(showItem.getAttribute('data-show')));
+});
+document.getElementById('addMarker').addEventListener('click', addMarker);
+document.getElementById('saveMarker').addEventListener('click', saveMarker);
+document.getElementById('cancelMarker').addEventListener('click', cancelMarker);
+document.getElementById('copyCoordinates').addEventListener('click', function() {
+  if (!selected) { alert('Klik eerst op de kaart.'); return; }
+  const text = 'RD-X: ' + selected.x.toFixed(2) + ', RD-Y: ' + selected.y.toFixed(2) +
+    ', GPS: ' + selected.lat.toFixed(6) + ', ' + selected.lon.toFixed(6);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function() { setStatus('Coördinaten gekopieerd.', false); })
+      .catch(function() { prompt('Kopieer de coördinaten:', text); });
+  } else { prompt('Kopieer de coördinaten:', text); }
+});
+
+// Toon bestaande markeringen en laad bij de start kaartjaar 1900.
+drawNotes();
+setYear('1900');
+</script>
+<script>
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW:', e)));
+}
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); deferredInstall = e;
+  document.getElementById('installApp').style.display = '';
+});
+document.getElementById('installApp').addEventListener('click', async () => {
+  if (!deferredInstall) return;
+  deferredInstall.prompt(); await deferredInstall.userChoice;
+  deferredInstall = null;
+  document.getElementById('installApp').style.display = 'none';
+});
+</script>
+</body>
+</html>
