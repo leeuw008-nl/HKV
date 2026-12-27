@@ -92,7 +92,7 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
     <option value="2024">2024</option>
   </select>
   <button class="secondary" id="myLocation">Mijn GPS-positie</button>
-  <button class="secondary" id="toggleMarkers" aria-pressed="true" title="Spelden tonen of verbergen">Mijn opgeslagen markeringen</button>
+  <button class="secondary" id="toggleMarkers" aria-pressed="true" title="Alle spelden tonen of verbergen">Mijn opgeslagen markeringen</button>
   <button class="secondary" id="installApp" style="display:none">App installeren</button>
   <label for="opacity">Transparantie:</label>
   <input id="opacity" type="range" min="0" max="100" step="1" value="82">
@@ -177,17 +177,7 @@ const isLocalFile=location.protocol==='file:';
 const baseLayer=new ol.layer.Tile({source:isLocalFile?new ol.source.XYZ({url:'https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:28992/{z}/{x}/{y}.png',attributions:'Kaartgegevens &copy; Kadaster / PDOK',projection:rdProjection,tileGrid:new ol.tilegrid.TileGrid({origin:[-285401.92,903401.92],resolutions:[3440.64,1720.32,860.16,430.08,215.04,107.52,53.76,26.88,13.44,6.72,3.36,1.68,0.84,0.42,0.21],tileSize:256})}):new ol.source.OSM(),opacity:1});
 const historicalLayer = new ol.layer.Tile({ opacity: 0.82, visible: false });
 
-function pinStyle(color, light) {
-  const id='g'+color.replace('#','');
-  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="36" height="56" viewBox="0 0 36 56">'
-   +'<defs><radialGradient id="'+id+'" cx="35%" cy="30%" r="80%">'
-   +'<stop offset="0%" stop-color="'+light+'"/><stop offset="55%" stop-color="'+color+'"/>'
-   +'<stop offset="100%" stop-color="'+color+'"/></radialGradient></defs>'
-   +'<path d="M15.5 24 L18 55 L20.5 24 Z" fill="#9aa3ab" stroke="#6b7278" stroke-width="0.7"/>'
-   +'<circle cx="18" cy="14" r="13" fill="url(#'+id+')"/>'
-   +'<ellipse cx="13" cy="8" rx="4.5" ry="3" fill="#fff" opacity="0.75"/></svg>';
-  return new ol.style.Style({image:new ol.style.Icon({src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg),anchor:[0.5,0.98],anchorXUnits:'fraction',anchorYUnits:'fraction',scale:0.85})});
-}
+function pinStyle(c,l){var svg='<svg xmlns="http://www.w3.org/2000/svg" width="36" height="56" viewBox="0 0 36 56"><defs><radialGradient id="g" cx="35%" cy="30%" r="80%"><stop offset="0%" stop-color="'+l+'"/><stop offset="100%" stop-color="'+c+'"/></radialGradient></defs><path d="M16.5 24 L18 55 L19.5 24 Z" fill="#9aa3ab" stroke="#6b7278" stroke-width="0.7"/><circle cx="18" cy="14" r="13" fill="url(#g)"/><ellipse cx="13" cy="8" rx="4.5" ry="3" fill="#fff" opacity="0.75"/></svg>';return new ol.style.Style({image:new ol.style.Icon({src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg),anchor:[0.5,0.982],anchorXUnits:'fraction',anchorYUnits:'fraction'})});}
 const markerSource = new ol.source.Vector();
 const markerLayer = new ol.layer.Vector({
   source: markerSource,
@@ -239,14 +229,17 @@ popupElement.addEventListener('pointermove',function(e){
   popupOverlay.setOffset([dragStart.offset[0]+e.clientX-dragStart.x,dragStart.offset[1]+e.clientY-dragStart.y]);
 });
 ['pointerup','pointercancel'].forEach(function(t){popupElement.addEventListener(t,function(){dragStart=null;});});
-let markersVisible=true;
-function setMarkersVisible(v){
-  markersVisible=v;
-  markerLayer.setVisible(v); selectedLayer.setVisible(v);
-  document.getElementById('toggleMarkers').setAttribute('aria-pressed',String(v));
-  if(!v){popupOverlay.setPosition(undefined);popupElement.style.display='none';}
+let markersMode='all';
+function setMarkersMode(mode){
+  markersMode=mode;
+  markerLayer.setVisible(mode==='all');
+  selectedLayer.setVisible(mode!=='none');
+  document.getElementById('toggleMarkers').setAttribute('aria-pressed',String(mode==='all'));
+  if(mode==='none'){popupOverlay.setPosition(undefined);popupElement.style.display='none';}
 }
-document.getElementById('toggleMarkers').addEventListener('click',function(){setMarkersVisible(!markersVisible);});
+document.getElementById('toggleMarkers').addEventListener('click',function(){
+  setMarkersMode(markersMode==='all'?'none':'all');
+});
 let selected = null;
 const storageKey = 'historischeKaartOmmen';
 const statusBox = document.getElementById('status');
@@ -424,7 +417,7 @@ function showNote(index) {
     '<div style="margin-top:10px"><b>GPS-coördinaten</b><br>' +
     'Breedtegraad: ' + Number(note.lat).toFixed(6) + '<br>' +
     'Lengtegraad: ' + Number(note.lon).toFixed(6) + '</div>'; 
-  if(!markersVisible) setMarkersVisible(true);
+  setMarkersMode('single');
   popupOverlay.setOffset([0,-52]);
   popupElement.style.display = 'block';
   popupOverlay.setPosition(coordinate);
