@@ -118,7 +118,7 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
   <button class="secondary" id="importShifts">Importeren</button>
   <input type="file" id="importShiftFile" accept=".json,application/json,text/plain" style="display:none">
   <span id="shiftStatus" class="small"></span>
-  <input id="rceApiKey" placeholder="RCE apiKey (eenmalig)" style="display:none;min-width:260px">
+  <input id="rceApiKey" value="50cc410d-09d5-4874-ad11-edf41a0e8064" style="display:none">
   <button class="secondary" id="minuutBlad" style="display:none">Minuutplanblad ophalen (kaartmidden)</button>
 </div>
 <div id="minuutInfo" class="small" style="display:none;background:#fff8e6;border:1px solid #d8b25a;padding:8px;white-space:pre-wrap;word-break:break-all"></div>
@@ -429,15 +429,7 @@ async function minuutplanAt(coord){
         }catch(e){}
       }
       let report=msg+'\n\nBlad: '+(corrCode||(codeMatch?codeMatch[0]:'?'))+' record-UUID: '+recUuid;
-      const keyEl=document.getElementById('rceApiKey');
-      keyEl.style.display='';
-      if(!keyEl.value)keyEl.value=localStorage.getItem('rceApiKey')||'';
-      const apiKey=keyEl.value.trim();
-      if(!apiKey){
-        showMinuutInfo(report+'\n\nNog een apiKey nodig (eenmalig):\n1. Open https://beeldbank.cultureelerfgoed.nl/rce-mediabank/detail/'+recUuid+'\n2. Druk F12, tab Netwerk/Network, ververs de pagina\n3. Zoek een verzoek naar webservices.memorix.nl/mediabank/media en kopieer de waarde achter apiKey=\n4. Plak die in het veld RCE apiKey boven de kaart en klik opnieuw op de kaart');
-        return;
-      }
-      localStorage.setItem('rceApiKey',apiKey);
+      const apiKey=document.getElementById('rceApiKey').value.trim();
       let assetUuids=[];
       try{
         const apiUrl='https://webservices.memorix.nl/mediabank/media/'+recUuid+'?apiKey='+encodeURIComponent(apiKey);
