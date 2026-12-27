@@ -59,6 +59,7 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
 <div class="toolbar">
   <label for="year">Kaartjaar:</label>
   <select id="year">
+    <option value="minuutplan">Kadastrale minuutplan 1811-1832</option>
     <option value="1823_1829">1823–1829</option>
     <option value="1850">1850</option>
     <option value="1870">1870</option>
@@ -210,7 +211,7 @@ var svg=q+'svg xmlns="http://www.w3.org/2000/svg" width="36" height="56" viewBox
 +q+'circle cx="18" cy="14" r="13" fill="url(#'+id+')"/>'
 +q+'ellipse cx="13" cy="8" rx="4.5" ry="3" fill="#fff" opacity="0.75"/>'+q+'/svg>';
 var enc=window['encode'+'URIComponent'];
-return new ol.style.Style({image:new ol.style.Icon({src:'data:image/svg+xml;charset=utf-8,'+enc(svg),anchor:[0.5,1],scale:0.8})});}
+return new ol.style.Style({image:new ol.style.Icon({src:'data:image/svg+xml;charset=utf-8,'+enc(svg),anchor:[0.5,1],scale:0.85})});}
 const markerSource = new ol.source.Vector();
 const markerLayer = new ol.layer.Vector({
   source: markerSource,
@@ -300,18 +301,66 @@ const shiftKey='kaartVerschuivingen';
 function getShifts(){try{return JSON.parse(localStorage.getItem(shiftKey))||{};}catch(e){return{};}}
 function getShift(year){const sh=getShifts()[year];return sh?{dx:Number(sh.dx)||0,dy:Number(sh.dy)||0}:{dx:0,dy:0};}
 function fmtDeg(v){return (v>0?'+':'')+v.toFixed(6)+'\u00B0';}
+function yearLabel(y){return y==='minuutplan'?'Kadastrale minuutplan 1811-1832':'Kaart '+y;}
 function updateShiftReadout(){
   const el=document.getElementById('shiftReadout');
   if(!currentYear){el.textContent='';return;}
   const sh=getShift(currentYear);
   const c=rdToLonLat(centerRD[0],centerRD[1]);
   const d=rdToLonLat(centerRD[0]+sh.dx,centerRD[1]+sh.dy);
-  el.textContent='Kaart '+currentYear+': lengte '+fmtDeg(d[0]-c[0])+' ('+(sh.dx>0?'+':'')+sh.dx+' m oost), breedte '+fmtDeg(d[1]-c[1])+' ('+(sh.dy>0?'+':'')+sh.dy+' m noord)';
+  el.textContent=yearLabel(currentYear)+': lengte '+fmtDeg(d[0]-c[0])+' ('+(sh.dx>0?'+':'')+sh.dx+' m oost), breedte '+fmtDeg(d[1]-c[1])+' ('+(sh.dy>0?'+':'')+sh.dy+' m noord)';
+}
+
+let minuutplanLayerName=null, minuutplanDiscovery=null;
+const MINUUT_CORR={"MIN04041B02":"MIN04041B03","MIN04041B03":"MIN04041B02"};
+function setMinuutplanSource(sh){
+  historicalLayer.setSource(new ol.source.TileWMS({
+    url:'https://services.rce.geovoorziening.nl/misc/wms',
+    params:{LAYERS:minuutplanLayerName,FORMAT:'image/png',TRANSPARENT:true,VERSION:'1.3.0'},
+    projection:rdProjection,
+    attributions:'Kadastrale minuutplan 1811-1832 \u00A9 Rijksdienst voor het Cultureel Erfgoed',
+    tileGrid:new ol.tilegrid.TileGrid({
+      origin:[-285401.92+sh.dx,903401.92+sh.dy],
+      resolutions:resolutions,tileSize:256})
+  }));
+  document.getElementById('shiftStatus').textContent='RCE-laag: '+minuutplanLayerName;
+}
+function loadMinuutplanLayer(sh){
+  if(minuutplanLayerName){setMinuutplanSource(sh);return;}
+  if(!minuutplanDiscovery){
+    minuutplanDiscovery=fetch('https://services.rce.geovoorziening.nl/misc/wms?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0')
+      .then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text();})
+      .then(function(xml){
+        const doc=new DOMParser().parseFromString(xml,'text/xml');
+        const layers=[];
+        doc.querySelectorAll('Layer').forEach(function(l){
+          const name=l.querySelector(':scope > Name');
+          const title=l.querySelector(':scope > Title');
+          if(name&&name.textContent)layers.push({name:name.textContent.trim(),title:title?title.textContent.trim():''});
+        });
+        const cand=layers.filter(function(l){return /minuut/i.test(l.name+' '+l.title);});
+        const sheets=cand.filter(function(l){return !/begrenzing/i.test(l.name+' '+l.title);});
+        const pick=sheets[0]||cand[0];
+        if(!pick)throw new Error('geen minuutplanlaag in RCE-dienst; lagen: '+layers.map(function(l){return l.name;}).join(', '));
+        minuutplanLayerName=pick.name;
+        return pick;
+      });
+  }
+  minuutplanDiscovery.then(function(){if(currentYear==='minuutplan')setMinuutplanSource(getShift('minuutplan'));})
+    .catch(function(e){
+      minuutplanDiscovery=null;
+      document.getElementById('shiftStatus').textContent='Minuutplan laden mislukt: '+e.message;
+    });
 }
 function applyShift(){
   updateShiftReadout();
-  if(!currentWmtsOptions||!currentYear) return;
+  if(!currentYear) return;
   const sh=getShift(currentYear);
+  if(currentYear==='minuutplan'){
+    loadMinuutplanLayer(sh);
+    return;
+  }
+  if(!currentWmtsOptions) return;
   const grid=currentWmtsOptions.tileGrid;
   const origin=grid.getOrigin(0);
   const opts=Object.assign({},currentWmtsOptions);
@@ -371,6 +420,15 @@ document.getElementById('importShiftFile').addEventListener('change',function(){
   }).catch(function(e){status.textContent='Import mislukt: '+e.message;});
 });
 async function setYear(year) {
+  if(String(year)==='minuutplan'){
+    currentYear='minuutplan'; currentWmtsOptions=null;
+    applyShift();
+    historicalLayer.setOpacity(Number(document.getElementById('opacity').value)/100);
+    historicalLayer.setVisible(true);
+    setStatus('Kadastrale minuutplan 1811-1832 (RCE) als transparante laag boven OpenStreetMap ingesteld.',false);
+    return;
+  }
+
   setStatus('Historische kaart ' + year + ' wordt geladen…', false);
   historicalLayer.setVisible(false);
   try {
