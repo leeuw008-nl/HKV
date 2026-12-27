@@ -327,7 +327,21 @@ function setMinuutplanSource(sh){
   }));
   document.getElementById('shiftStatus').textContent='RCE-laag: '+minuutplanLayerName;
 }
+let minuutCode=null;
 function loadMinuutplanLayer(sh){
+  if(minuutCode){
+    const res=[];for(let z=0;z<=20;z++)res.push(156543.03392804097/Math.pow(2,z));
+    historicalLayer.setSource(new ol.source.XYZ({
+      url:'https://geoservices.hisgis.nl/tiles/minuutplans/{z}/{x}/{y}.png?cut'+minuutCode+'*',
+      projection:'EPSG:3857',
+      attributions:'Kadastrale minuutplan 1811-1832 \u00A9 HisGIS / RCE',
+      tileGrid:new ol.tilegrid.TileGrid({
+        origin:[-20037508.342789244+sh.dx,20037508.342789244+sh.dy],
+        resolutions:res,tileSize:256})
+    }));
+    document.getElementById('shiftStatus').textContent='Minuutplanblad: '+minuutCode;
+    return;
+  }
   if(minuutplanLayerName){setMinuutplanSource(sh);return;}
   if(!minuutplanDiscovery){
     minuutplanDiscovery=fetch('https://services.rce.geovoorziening.nl/misc/wms?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0')
@@ -359,37 +373,6 @@ let minuutImageLayer=null;
 function showMinuutInfo(txt){
   const el=document.getElementById('minuutInfo');
   el.style.display='block'; el.textContent=txt;
-}
-
-function minuutImageCandidates(uuid){
-  return [
-    'https://images.memorix.nl/rce/download/fullsize/'+uuid+'.jpg',
-    'https://images.memorix.nl/rce/thumb/2500x2500/'+uuid+'.jpg',
-    'https://images.memorix.nl/rce/thumb/1600x1600/'+uuid+'.jpg',
-    'https://images.memorix.nl/rce/thumb/1000x1000/'+uuid+'.jpg',
-    'https://beeldbank.cultureelerfgoed.nl/rce-mediabank/media/'+uuid,
-    'https://images.memorix.nl/rce/download/'+uuid+'.jpg'
-  ];
-}
-function tryLoadImage(urls){
-  return new Promise(function(resolve,reject){
-    let i=0;
-    (function next(){
-      if(i>=urls.length){reject(new Error('geen afbeeldings-URL laadde: '+urls.join(' | ')));return;}
-      const url=urls[i++];
-      const img=new Image();
-      img.onload=function(){resolve(url);};
-      img.onerror=next;
-      img.src=url;
-    })();
-  });
-}
-async function minuutUuidForCode(code){
-  const url='https://services.rce.geovoorziening.nl/misc/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=Minuutplanbegrenzingen&OUTPUTFORMAT=application/json&CQL_FILTER='+encodeURIComponent("CODE='"+code+"'");
-  const res=await fetch(url);
-  const data=await res.json();
-  const f=(data.features||[])[0];
-  return f&&f.properties?f.properties.UUID:null;
 }
 async function minuutplanAt(coord){
   showMinuutInfo('Minuutplanblad ophalen...');
@@ -426,26 +409,10 @@ async function minuutplanAt(coord){
       if(codeMatch)msg+='\nBladcode: '+codeMatch[0]+(MINUUT_CORR[codeMatch[0]]?' -> gecorrigeerd '+MINUUT_CORR[codeMatch[0]]:'');
       if(anyUrl)msg+='\nURL in eigenschappen: '+anyUrl;
       showMinuutInfo(msg);
-      let uuid=props.UUID||null;
-      const corrCode=codeMatch?MINUUT_CORR[codeMatch[0]]:null;
-      if(corrCode){
-        try{const u2=await minuutUuidForCode(corrCode); if(u2)uuid=u2;}catch(e){}
-      }
-      if(uuid){
-        try{
-          const url=await tryLoadImage(minuutImageCandidates(uuid));
-          const sh=getShift('minuutplan');
-          const ext=[bestExtent[0]+sh.dx,bestExtent[1]+sh.dy,bestExtent[2]+sh.dx,bestExtent[3]+sh.dy];
-          if(minuutImageLayer)map.removeLayer(minuutImageLayer);
-          minuutImageLayer=new ol.layer.Image({
-            source:new ol.source.ImageStatic({url:url,imageExtent:ext,projection:rdProjection}),
-            opacity:Number(document.getElementById('opacity').value)/100
-          });
-          map.addLayer(minuutImageLayer);
-          showMinuutInfo(msg+'\n\nBlad geladen: '+(corrCode||(codeMatch?codeMatch[0]:''))+'\nAfbeelding: '+url);
-        }catch(e){
-          showMinuutInfo(msg+'\n\nBlad laden mislukt: '+e.message);
-        }
+      if(codeMatch){
+        minuutCode=MINUUT_CORR[codeMatch[0]]||codeMatch[0];
+        applyShift();
+        showMinuutInfo(msg+'\n\nHisGIS-blad geladen: '+minuutCode+'\nTegels: https://geoservices.hisgis.nl/tiles/minuutplans/{z}/{x}/{y}.png?cut'+minuutCode+'*');
       }
       return;
     }catch(e){lastErr=e.message;}
@@ -526,7 +493,8 @@ async function setYear(year) {
     applyShift();
     historicalLayer.setOpacity(Number(document.getElementById('opacity').value)/100);
     historicalLayer.setVisible(true);
-    setStatus('Kadastrale minuutplan 1811-1832 (RCE) als transparante laag boven OpenStreetMap ingesteld.',false);
+    setStatus('Kadastrale minuutplan 1811-1832: blad van het kaartmidden wordt geladen, klik voor een ander blad.',false);
+    if(typeof map!=='undefined'&&map)minuutplanAt(map.getView().getCenter());
     return;
   }
 
