@@ -327,28 +327,7 @@ function setMinuutplanSource(sh){
   }));
   document.getElementById('shiftStatus').textContent='RCE-laag: '+minuutplanLayerName;
 }
-let minuutCode=null;
 function loadMinuutplanLayer(sh){
-  if(minuutCode){
-    const res=[];for(let z=0;z<=20;z++)res.push(156543.03392804097/Math.pow(2,z));
-    historicalLayer.setSource(new ol.source.XYZ({
-      url:'https://geoservices.hisgis.nl/tiles/minuutplans/{z}/{x}/{y}.png?cut'+minuutCode+'*',
-      projection:'EPSG:3857',
-      crossOrigin:null,
-      maxZoom:20,
-      attributions:'Kadastrale minuutplan 1811-1832 \u00A9 HisGIS / RCE',
-      tileGrid:new ol.tilegrid.TileGrid({
-        origin:[-20037508.342789244+sh.dx,20037508.342789244+sh.dy],
-        resolutions:res,tileSize:256})
-    }));
-    document.getElementById('shiftStatus').textContent='Minuutplanblad: '+minuutCode;
-    let tileErr=0;
-    historicalLayer.getSource().on('tileloaderror',function(e){
-      tileErr++;
-      if(tileErr===1)showMinuutInfo('Tegel laden mislukt. Tegelcoordinaten: '+(e.tile&&e.tile.getTileCoord?JSON.stringify(e.tile.getTileCoord()):'?')+'\nControleer of deze URL in een nieuw tabblad een afbeelding geeft:\nhttps://geoservices.hisgis.nl/tiles/minuutplans/16/33936/21494.png?cut'+minuutCode+'*');
-    });
-    return;
-  }
   if(minuutplanLayerName){setMinuutplanSource(sh);return;}
   if(!minuutplanDiscovery){
     minuutplanDiscovery=fetch('https://services.rce.geovoorziening.nl/misc/wms?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0')
@@ -380,6 +359,41 @@ let minuutImageLayer=null;
 function showMinuutInfo(txt){
   const el=document.getElementById('minuutInfo');
   el.style.display='block'; el.textContent=txt;
+}
+
+function tryLoadImage(urls){
+  return new Promise(function(resolve,reject){
+    let i=0;const tried=[];
+    (function next(){
+      if(i>=urls.length){reject(new Error(tried.join(' | ')));return;}
+      const url=urls[i++];tried.push(url);
+      const img=new Image();
+      img.onload=function(){resolve(url);};
+      img.onerror=next;
+      img.src=url;
+    })();
+  });
+}
+function memorixCandidates(uuid){
+  return [
+    'https://images.memorix.nl/rce/download/fullsize/'+uuid+'.jpg',
+    'https://images.memorix.nl/rce/thumb/2500x2500/'+uuid+'.jpg',
+    'https://images.memorix.nl/rce/thumb/1600x1600/'+uuid+'.jpg',
+    'https://images.memorix.nl/rce/thumb/1000x1000/'+uuid+'.jpg'
+  ];
+}
+async function minuutWmsLayers(){
+  try{
+    const r=await fetch('https://services.rce.geovoorziening.nl/misc/wms?SERVICE=WMS&REQUEST=GetCapabilities&VERSION=1.3.0');
+    const xml=await r.text();
+    const doc=new DOMParser().parseFromString(xml,'text/xml');
+    const names=[];
+    doc.querySelectorAll('Layer').forEach(function(l){
+      const n=l.querySelector(':scope > Name');
+      if(n&&/minuut/i.test(n.textContent))names.push(n.textContent.trim());
+    });
+    return names.length?names.join(', '):'(geen minuut-laag)';
+  }catch(e){return 'WMS-capabilities fout: '+e.message;}
 }
 async function minuutplanAt(coord){
   showMinuutInfo('Minuutplanblad ophalen...');
@@ -416,10 +430,42 @@ async function minuutplanAt(coord){
       if(codeMatch)msg+='\nBladcode: '+codeMatch[0]+(MINUUT_CORR[codeMatch[0]]?' -> gecorrigeerd '+MINUUT_CORR[codeMatch[0]]:'');
       if(anyUrl)msg+='\nURL in eigenschappen: '+anyUrl;
       showMinuutInfo(msg);
-      if(codeMatch){
-        minuutCode=MINUUT_CORR[codeMatch[0]]||codeMatch[0];
-        applyShift();
-        showMinuutInfo(msg+'\n\nHisGIS-blad geladen: '+minuutCode+'\nTegels: https://geoservices.hisgis.nl/tiles/minuutplans/{z}/{x}/{y}.png?cut'+minuutCode+'*');
+      const corrCode=codeMatch?MINUUT_CORR[codeMatch[0]]:null;
+      let recUuid=props.UUID||null, extent=bestExtent;
+      if(corrCode){
+        try{
+          const u='https://services.rce.geovoorziening.nl/misc/wfs?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=Minuutplanbegrenzingen&OUTPUTFORMAT=application/json&CQL_FILTER='+encodeURIComponent("CODE='"+corrCode+"'");
+          const d=await (await fetch(u)).json();
+          const f=(d.features||[])[0];
+          if(f&&f.properties&&f.properties.UUID)recUuid=f.properties.UUID;
+        }catch(e){}
+      }
+      let report=msg+'\n\nBlad: '+(corrCode||(codeMatch?codeMatch[0]:'?'))+' record-UUID: '+recUuid;
+      report+='\nRCE-WMS minuut-lagen: '+await minuutWmsLayers();
+      showMinuutInfo(report+'\nScan zoeken...');
+      let mediaUuid=null;
+      try{
+        const html=await (await fetch('https://beeldbank.cultureelerfgoed.nl/rce-mediabank/detail/'+recUuid)).text();
+        const m=html.match(/\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+        if(m)mediaUuid=m[1];
+        report+='\nDetailpagina gelezen, media-UUID: '+(mediaUuid||'niet gevonden');
+      }catch(e){report+='\nDetailpagina lezen mislukt: '+e.message;}
+      const cands=[];
+      if(mediaUuid)cands.push.apply(cands,memorixCandidates(mediaUuid));
+      if(recUuid)cands.push.apply(cands,memorixCandidates(recUuid));
+      try{
+        const url=await tryLoadImage(cands);
+        const sh=getShift('minuutplan');
+        const ext=[extent[0]+sh.dx,extent[1]+sh.dy,extent[2]+sh.dx,extent[3]+sh.dy];
+        if(minuutImageLayer)map.removeLayer(minuutImageLayer);
+        minuutImageLayer=new ol.layer.Image({
+          source:new ol.source.ImageStatic({url:url,imageExtent:ext,projection:rdProjection}),
+          opacity:Number(document.getElementById('opacity').value)/100
+        });
+        map.addLayer(minuutImageLayer);
+        showMinuutInfo(report+'\n\nScan geladen: '+url);
+      }catch(e){
+        showMinuutInfo(report+'\n\nScan laden mislukt, geprobeerd:\n'+e.message);
       }
       return;
     }catch(e){lastErr=e.message;}
