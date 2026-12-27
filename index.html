@@ -369,7 +369,7 @@ function tryLoadImage(urls){
       if(i>=urls.length){reject(new Error(tried.join(' | ')));return;}
       const url=urls[i++];tried.push(url);
       const img=new Image();
-      img.onload=function(){resolve(url);};
+      img.onload=function(){resolve({url:url,w:img.naturalWidth,h:img.naturalHeight});};
       img.onerror=next;
       img.src=url;
     })();
@@ -379,9 +379,17 @@ function memorixCandidates(uuid){
   return [
     'https://images.memorix.nl/rce/download/fullsize/'+uuid+'.jpg',
     'https://images.memorix.nl/rce/iiif/'+uuid+'/full/2500,/0/default.jpg',
-    'https://images.memorix.nl/rce/thumb/2500x2500/'+uuid+'.jpg',
-    'https://images.memorix.nl/rce/thumb/1600x1600/'+uuid+'.jpg'
+    'https://images.memorix.nl/rce/thumb/2500x2500/'+uuid+'.jpg'
   ];
+}
+function geoReport(obj,path,out){
+  if(!obj||typeof obj!=='object'||out.length>40)return;
+  Object.keys(obj).forEach(function(k){
+    const p=path?path+'.'+k:k, v=obj[k];
+    if(/geo|coord|extent|bbox|bound|lat|lon|lng|projection|epsg|width|height|download|iiif/i.test(k)&&typeof v!=='object')
+      out.push(p+' = '+String(v).slice(0,160));
+    if(typeof v==='object')geoReport(v,p,out);
+  });
 }
 async function minuutplanAt(coord){
   showMinuutInfo('Minuutplanblad ophalen...');
@@ -432,32 +440,36 @@ async function minuutplanAt(coord){
       const apiKey=document.getElementById('rceApiKey').value.trim();
       let assetUuids=[];
       try{
-        const apiUrl='https://webservices.memorix.nl/mediabank/media/'+recUuid+'?apiKey='+encodeURIComponent(apiKey);
-        const res=await fetch(apiUrl);
+        const res=await fetch('https://webservices.memorix.nl/mediabank/media/'+recUuid+'?apiKey='+encodeURIComponent(apiKey));
         const txt=await res.text();
         report+='\nAPI-status: '+res.status;
+        let data=null;try{data=JSON.parse(txt);}catch(e){}
+        if(data){
+          report+='\nAPI-hoofdsleutels: '+Object.keys(data).join(', ');
+          const lines=[];geoReport(data,'',lines);
+          report+='\nGeo/maat-velden:\n'+(lines.join('\n')||'(geen)');
+        }
         const found=txt.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi)||[];
-        assetUuids=[...new Set(found.map(function(x){return x.toLowerCase();}))].filter(function(x){return x!==recUuid.toLowerCase()&&x!==apiKey.toLowerCase();});
-        report+='\nAsset-UUIDs in API-antwoord: '+(assetUuids.join(', ')||'geen');
-        if(!assetUuids.length)report+='\nAPI-antwoord begin: '+txt.slice(0,500);
+        assetUuids=[...new Set(found.map(function(x){return x.toLowerCase();}))].filter(function(x){return x!==recUuid.toLowerCase()&&x!==apiKey.toLowerCase()&&x!=='a95208f1-7ea1-fb93-ba0b-a6f7cdcd2e4c';});
+        report+='\nAsset-UUIDs: '+assetUuids.join(', ');
       }catch(e){report+='\nAPI lezen mislukt: '+e.message;}
       const cands=[];
       assetUuids.forEach(function(u){cands.push.apply(cands,memorixCandidates(u));});
       if(!cands.length){showMinuutInfo(report);return;}
       try{
-        const url=await tryLoadImage(cands);
+        const got=await tryLoadImage(cands);
         const sh=getShift('minuutplan');
         const ext=[bestExtent[0]+sh.dx,bestExtent[1]+sh.dy,bestExtent[2]+sh.dx,bestExtent[3]+sh.dy];
         if(minuutImageLayer)map.removeLayer(minuutImageLayer);
         minuutImageLayer=new ol.layer.Image({
-          source:new ol.source.ImageStatic({url:url,imageExtent:ext,projection:rdProjection}),
+          source:new ol.source.ImageStatic({url:got.url,imageExtent:ext,projection:rdProjection}),
           opacity:Number(document.getElementById('opacity').value)/100
         });
         map.addLayer(minuutImageLayer);
-        showMinuutInfo(report+'\n\nScan geladen: '+url);
-      }catch(e){
-        showMinuutInfo(report+'\n\nScan laden mislukt, geprobeerd:\n'+e.message);
-      }
+        report+='\n\nScan geladen: '+got.url+'\nScanmaat: '+got.w+' x '+got.h+' px, verhouding '+(got.w/got.h).toFixed(3);
+        report+='\nExtent-maat: '+Math.round(bestExtent[2]-bestExtent[0])+' x '+Math.round(bestExtent[3]-bestExtent[1])+' m, verhouding '+((bestExtent[2]-bestExtent[0])/(bestExtent[3]-bestExtent[1])).toFixed(3);
+        showMinuutInfo(report);
+      }catch(e){showMinuutInfo(report+'\n\nScan laden mislukt: '+e.message);}
       return;
     }catch(e){lastErr=e.message;}
   }
