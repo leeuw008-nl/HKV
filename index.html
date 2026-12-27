@@ -119,6 +119,11 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
   <input type="file" id="importShiftFile" accept=".json,application/json,text/plain" style="display:none">
   <span id="shiftStatus" class="small"></span>
   <input id="rceApiKey" value="50cc410d-09d5-4874-ad11-edf41a0e8064" style="display:none">
+  <span id="minuutCalBar" style="display:none">
+    <label>Bladschaal <input id="minuutScale" type="range" min="20" max="200" step="0.5" value="100"> <span id="minuutScaleVal"></span></label>
+    <label>Bladrotatie <input id="minuutRot" type="range" min="-45" max="45" step="0.1" value="0"> <span id="minuutRotVal"></span></label>
+    <button class="secondary" id="minuutCalReset">Bladkalibratie reset</button>
+  </span>
   <button class="secondary" id="minuutBlad" style="display:none">Minuutplanblad ophalen (kaartmidden)</button>
 </div>
 <div id="minuutInfo" class="small" style="display:none;background:#fff8e6;border:1px solid #d8b25a;padding:8px;white-space:pre-wrap;word-break:break-all"></div>
@@ -362,6 +367,56 @@ function showMinuutInfo(txt){
   el.style.display='block'; el.textContent=txt;
 }
 
+let minuutImg=null,minuutExtent=null,minuutCalCode=null;
+function getMinuutCals(){try{return JSON.parse(localStorage.getItem('minuutCal'))||{};}catch(e){return{};}}
+function saveMinuutCal(){
+  if(!minuutCalCode)return;
+  const all=getMinuutCals();
+  all[minuutCalCode]={scale:Number(document.getElementById('minuutScale').value),rot:Number(document.getElementById('minuutRot').value)};
+  localStorage.setItem('minuutCal',JSON.stringify(all));
+}
+function drawMinuut(){
+  if(!minuutImg||!minuutExtent)return;
+  const scale=Number(document.getElementById('minuutScale').value)/100;
+  const rot=Number(document.getElementById('minuutRot').value)*Math.PI/180;
+  document.getElementById('minuutScaleVal').textContent=document.getElementById('minuutScale').value+'%';
+  document.getElementById('minuutRotVal').textContent=document.getElementById('minuutRot').value+'\u00B0';
+  const sh=getShift('minuutplan');
+  const cx=(minuutExtent[0]+minuutExtent[2])/2+sh.dx;
+  const cy=(minuutExtent[1]+minuutExtent[3])/2+sh.dy;
+  const hM=(minuutExtent[3]-minuutExtent[1])*scale;
+  const wM=hM*minuutImg.naturalWidth/minuutImg.naturalHeight;
+  const src=new ol.source.ImageCanvas({
+    canvasFunction:function(extent,resolution,pixelRatio,size){
+      const canvas=document.createElement('canvas');
+      canvas.width=size[0];canvas.height=size[1];
+      const ctx=canvas.getContext('2d');
+      const px=function(x){return (x-extent[0])/resolution;};
+      const py=function(y){return (extent[3]-y)/resolution;};
+      ctx.translate(px(cx),py(cy));
+      ctx.rotate(rot);
+      ctx.drawImage(minuutImg,-wM/2/resolution,-hM/2/resolution,wM/resolution,hM/resolution);
+      return canvas;
+    },
+    projection:rdProjection
+  });
+  if(minuutImageLayer)map.removeLayer(minuutImageLayer);
+  minuutImageLayer=new ol.layer.Image({source:src,opacity:Number(document.getElementById('opacity').value)/100});
+  map.addLayer(minuutImageLayer);
+}
+document.getElementById('minuutScale').addEventListener('input',function(){saveMinuutCal();drawMinuut();});
+document.getElementById('minuutRot').addEventListener('input',function(){saveMinuutCal();drawMinuut();});
+document.getElementById('minuutCalReset').addEventListener('click',function(){
+  const all=getMinuutCals();delete all[minuutCalCode];localStorage.setItem('minuutCal',JSON.stringify(all));
+  setMinuutCalDefaults();drawMinuut();
+});
+function setMinuutCalDefaults(){
+  if(!minuutImg||!minuutExtent)return;
+  const ratio=minuutImg.naturalWidth/minuutImg.naturalHeight;
+  const fit=Math.min(1,(minuutExtent[2]-minuutExtent[0])/((minuutExtent[3]-minuutExtent[1])*ratio));
+  document.getElementById('minuutScale').value=Math.round(fit*1000)/10;
+  document.getElementById('minuutRot').value=0;
+}
 function tryLoadImage(urls){
   return new Promise(function(resolve,reject){
     let i=0;const tried=[];
@@ -369,7 +424,7 @@ function tryLoadImage(urls){
       if(i>=urls.length){reject(new Error(tried.join(' | ')));return;}
       const url=urls[i++];tried.push(url);
       const img=new Image();
-      img.onload=function(){resolve({url:url,w:img.naturalWidth,h:img.naturalHeight});};
+      img.onload=function(){resolve({url:url,img:img});};
       img.onerror=next;
       img.src=url;
     })();
@@ -381,15 +436,6 @@ function memorixCandidates(uuid){
     'https://images.memorix.nl/rce/iiif/'+uuid+'/full/2500,/0/default.jpg',
     'https://images.memorix.nl/rce/thumb/2500x2500/'+uuid+'.jpg'
   ];
-}
-function geoReport(obj,path,out){
-  if(!obj||typeof obj!=='object'||out.length>40)return;
-  Object.keys(obj).forEach(function(k){
-    const p=path?path+'.'+k:k, v=obj[k];
-    if(/geo|coord|extent|bbox|bound|lat|lon|lng|projection|epsg|width|height|download|iiif/i.test(k)&&typeof v!=='object')
-      out.push(p+' = '+String(v).slice(0,160));
-    if(typeof v==='object')geoReport(v,p,out);
-  });
 }
 async function minuutplanAt(coord){
   showMinuutInfo('Minuutplanblad ophalen...');
@@ -427,6 +473,7 @@ async function minuutplanAt(coord){
       if(anyUrl)msg+='\nURL in eigenschappen: '+anyUrl;
       showMinuutInfo(msg);
       const corrCode=codeMatch?MINUUT_CORR[codeMatch[0]]:null;
+      const bladCode=corrCode||(codeMatch?codeMatch[0]:null);
       let recUuid=props.UUID||null;
       if(corrCode){
         try{
@@ -436,40 +483,31 @@ async function minuutplanAt(coord){
           if(f&&f.properties&&f.properties.UUID)recUuid=f.properties.UUID;
         }catch(e){}
       }
-      let report=msg+'\n\nBlad: '+(corrCode||(codeMatch?codeMatch[0]:'?'))+' record-UUID: '+recUuid;
+      let report='Blad: '+bladCode+' (begrenzing '+(codeMatch?codeMatch[0]:'?')+')\nExtent (RD): '+bestExtent.map(function(v){return Math.round(v);}).join(', ');
       const apiKey=document.getElementById('rceApiKey').value.trim();
       let assetUuids=[];
       try{
         const res=await fetch('https://webservices.memorix.nl/mediabank/media/'+recUuid+'?apiKey='+encodeURIComponent(apiKey));
         const txt=await res.text();
-        report+='\nAPI-status: '+res.status;
-        let data=null;try{data=JSON.parse(txt);}catch(e){}
-        if(data){
-          report+='\nAPI-hoofdsleutels: '+Object.keys(data).join(', ');
-          const lines=[];geoReport(data,'',lines);
-          report+='\nGeo/maat-velden:\n'+(lines.join('\n')||'(geen)');
-        }
         const found=txt.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi)||[];
         assetUuids=[...new Set(found.map(function(x){return x.toLowerCase();}))].filter(function(x){return x!==recUuid.toLowerCase()&&x!==apiKey.toLowerCase()&&x!=='a95208f1-7ea1-fb93-ba0b-a6f7cdcd2e4c';});
-        report+='\nAsset-UUIDs: '+assetUuids.join(', ');
       }catch(e){report+='\nAPI lezen mislukt: '+e.message;}
       const cands=[];
       assetUuids.forEach(function(u){cands.push.apply(cands,memorixCandidates(u));});
-      if(!cands.length){showMinuutInfo(report);return;}
       try{
         const got=await tryLoadImage(cands);
-        const sh=getShift('minuutplan');
-        const ext=[bestExtent[0]+sh.dx,bestExtent[1]+sh.dy,bestExtent[2]+sh.dx,bestExtent[3]+sh.dy];
-        if(minuutImageLayer)map.removeLayer(minuutImageLayer);
-        minuutImageLayer=new ol.layer.Image({
-          source:new ol.source.ImageStatic({url:got.url,imageExtent:ext,projection:rdProjection}),
-          opacity:Number(document.getElementById('opacity').value)/100
-        });
-        map.addLayer(minuutImageLayer);
-        report+='\n\nScan geladen: '+got.url+'\nScanmaat: '+got.w+' x '+got.h+' px, verhouding '+(got.w/got.h).toFixed(3);
-        report+='\nExtent-maat: '+Math.round(bestExtent[2]-bestExtent[0])+' x '+Math.round(bestExtent[3]-bestExtent[1])+' m, verhouding '+((bestExtent[2]-bestExtent[0])/(bestExtent[3]-bestExtent[1])).toFixed(3);
+        minuutImg=got.img;minuutExtent=bestExtent;minuutCalCode=bladCode;
+        document.getElementById('minuutCalBar').style.display='';
+        const cal=getMinuutCals()[bladCode];
+        if(cal){
+          document.getElementById('minuutScale').value=cal.scale;
+          document.getElementById('minuutRot').value=cal.rot;
+        }else setMinuutCalDefaults();
+        drawMinuut();
+        report+='\nScan: '+got.img.naturalWidth+' x '+got.img.naturalHeight+' px, verhouding behouden (geen vervorming)';
+        report+='\nStel ligging bij met verschuifpijlen, bladschaal en bladrotatie; wordt per blad bewaard.';
         showMinuutInfo(report);
-      }catch(e){showMinuutInfo(report+'\n\nScan laden mislukt: '+e.message);}
+      }catch(e){showMinuutInfo(report+'\nScan laden mislukt: '+e.message);}
       return;
     }catch(e){lastErr=e.message;}
   }
@@ -482,6 +520,7 @@ function applyShift(){
   const sh=getShift(currentYear);
   if(currentYear==='minuutplan'){
     loadMinuutplanLayer(sh);
+    if(typeof drawMinuut==='function')drawMinuut();
     return;
   }
   if(!currentWmtsOptions) return;
@@ -629,6 +668,7 @@ document.getElementById('year').addEventListener('change', function() {
 function updateTransparency(value) {
   value = Math.max(0, Math.min(100, Number(value)));
   historicalLayer.setOpacity(value / 100);
+  if(typeof minuutImageLayer!=='undefined'&&minuutImageLayer)minuutImageLayer.setOpacity(value/100);
   document.getElementById('opacity').value = value;
   document.getElementById('opacityValue').textContent = value + '%';
   document.getElementById('opacityFullscreen').value = value;
