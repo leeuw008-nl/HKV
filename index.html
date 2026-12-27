@@ -97,6 +97,23 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
   <input id="opacity" type="range" min="0" max="100" step="1" value="82">
   <span id="opacityValue" class="small">82%</span>
 </div>
+<div class="toolbar" id="shiftBar">
+  <span>Kaart verschuiven t.o.v. OSM:</span>
+  <button class="secondary" data-shift="-1,0" title="Naar links">&#9664;</button>
+  <button class="secondary" data-shift="1,0" title="Naar rechts">&#9654;</button>
+  <button class="secondary" data-shift="0,1" title="Omhoog">&#9650;</button>
+  <button class="secondary" data-shift="0,-1" title="Omlaag">&#9660;</button>
+  <label>Stap:
+    <select id="shiftStep">
+      <option value="1">1 m</option>
+      <option value="5" selected>5 m</option>
+      <option value="10">10 m</option>
+      <option value="25">25 m</option>
+    </select>
+  </label>
+  <span id="shiftReadout" class="small"></span>
+  <button class="secondary" id="shiftReset">Reset</button>
+</div>
 <div id="status">Kaart wordt geladen…</div>
 <div id="map">
   <div id="markerPopup" class="map-popup" style="display:none">
@@ -180,7 +197,15 @@ const isLocalFile=location.protocol==='file:';
 const baseLayer=new ol.layer.Tile({source:isLocalFile?new ol.source.XYZ({url:'https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:28992/{z}/{x}/{y}.png',attributions:'Kaartgegevens &copy; Kadaster / PDOK',projection:rdProjection,tileGrid:new ol.tilegrid.TileGrid({origin:[-285401.92,903401.92],resolutions:[3440.64,1720.32,860.16,430.08,215.04,107.52,53.76,26.88,13.44,6.72,3.36,1.68,0.84,0.42,0.21],tileSize:256})}):new ol.source.OSM(),opacity:1});
 const historicalLayer = new ol.layer.Tile({ opacity: 0.82, visible: false });
 
-function pinStyle(color,light){var id='g'+color.slice(1);var svg='<svg xmlns="http://www.w3.org/2000/svg" width="36" height="64" viewBox="0 0 36 64">'+'<defs><radialGradient id="'+id+'" cx="35%" cy="30%" r="80%">'+'<stop offset="0%" stop-color="'+light+'"/><stop offset="55%" stop-color="'+color+'"/>'+'<stop offset="100%" stop-color="'+color+'"/></radialGradient></defs>'+'<path d="M16.5 24 L18 63 L19.5 24 Z" fill="#9aa3ab" stroke="#6b7278" stroke-width="0.7"/>'+'<circle cx="18" cy="14" r="13" fill="url(#'+id+')"/>'+'<ellipse cx="13" cy="8" rx="4.5" ry="3" fill="#fff" opacity="0.75"/></svg>';return new ol.style.Style({image:new ol.style.Icon({src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg),anchor:[0.5,0.984],scale:0.8})});}
+function pinStyle(c,l){var q=String.fromCharCode(60),id='g'+c.slice(1);
+var svg=q+'svg xmlns="http://www.w3.org/2000/svg" width="36" height="56" viewBox="0 0 36 56">'
++q+'defs>'+q+'radialGradient id="'+id+'" cx="35%" cy="30%" r="80%">'
++q+'stop offset="0%" stop-color="'+l+'"/>'+q+'stop offset="55%" stop-color="'+c+'"/>'
++q+'stop offset="100%" stop-color="'+c+'"/>'+q+'/radialGradient>'+q+'/defs>'
++q+'path d="M16.5 24 L18 55 L19.5 24 Z" fill="#9aa3ab" stroke="#6b7278" stroke-width="0.7"/>'
++q+'circle cx="18" cy="14" r="13" fill="url(#'+id+')"/>'
++q+'ellipse cx="13" cy="8" rx="4.5" ry="3" fill="#fff" opacity="0.75"/>'+q+'/svg>';
+return new ol.style.Style({image:new ol.style.Icon({src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg),anchor:[0.5,1],scale:0.85})});}
 const markerSource = new ol.source.Vector();
 const markerLayer = new ol.layer.Vector({
   source: markerSource,
@@ -257,6 +282,54 @@ function wmtsCapabilitiesUrl(baseUrl) {
   return baseUrl + '/WMTS/1.0.0/WMTSCapabilities.xml';
 }
 
+let currentYear=null, currentWmtsOptions=null;
+const shiftKey='kaartVerschuivingen';
+function getShifts(){try{return JSON.parse(localStorage.getItem(shiftKey))||{};}catch(e){return{};}}
+function getShift(year){const sh=getShifts()[year];return sh?{dx:Number(sh.dx)||0,dy:Number(sh.dy)||0}:{dx:0,dy:0};}
+function fmtDeg(v){return (v>0?'+':'')+v.toFixed(6)+'\u00B0';}
+function updateShiftReadout(){
+  const el=document.getElementById('shiftReadout');
+  if(!currentYear){el.textContent='';return;}
+  const sh=getShift(currentYear);
+  const c=rdToLonLat(centerRD[0],centerRD[1]);
+  const d=rdToLonLat(centerRD[0]+sh.dx,centerRD[1]+sh.dy);
+  el.textContent='Kaart '+currentYear+': lengte '+fmtDeg(d[0]-c[0])+' ('+(sh.dx>0?'+':'')+sh.dx+' m oost), breedte '+fmtDeg(d[1]-c[1])+' ('+(sh.dy>0?'+':'')+sh.dy+' m noord)';
+}
+function applyShift(){
+  updateShiftReadout();
+  if(!currentWmtsOptions||!currentYear) return;
+  const sh=getShift(currentYear);
+  const grid=currentWmtsOptions.tileGrid;
+  const origin=grid.getOrigin(0);
+  const opts=Object.assign({},currentWmtsOptions);
+  opts.tileGrid=new ol.tilegrid.WMTS({
+    origin:[origin[0]+sh.dx,origin[1]+sh.dy],
+    resolutions:grid.getResolutions(),
+    matrixIds:grid.getMatrixIds(),
+    tileSize:grid.getTileSize(0)
+  });
+  historicalLayer.setSource(new ol.source.WMTS(opts));
+}
+function changeShift(dx,dy){
+  if(!currentYear) return;
+  const shifts=getShifts(); const sh=getShift(currentYear);
+  sh.dx+=dx; sh.dy+=dy; shifts[currentYear]=sh;
+  localStorage.setItem(shiftKey,JSON.stringify(shifts));
+  applyShift();
+}
+document.querySelectorAll('[data-shift]').forEach(function(btn){
+  btn.addEventListener('click',function(){
+    const step=Number(document.getElementById('shiftStep').value);
+    const parts=btn.getAttribute('data-shift').split(',');
+    changeShift(Number(parts[0])*step,Number(parts[1])*step);
+  });
+});
+document.getElementById('shiftReset').addEventListener('click',function(){
+  if(!currentYear) return;
+  const shifts=getShifts(); delete shifts[currentYear];
+  localStorage.setItem(shiftKey,JSON.stringify(shifts));
+  applyShift();
+});
 async function setYear(year) {
   setStatus('Historische kaart ' + year + ' wordt geladen…', false);
   historicalLayer.setVisible(false);
@@ -274,7 +347,8 @@ async function setYear(year) {
     if (!options) throw new Error('De WMTS-laag of het tegelraster is niet gevonden.');
     options.projection = rdProjection;
     options.crossOrigin = 'anonymous';
-    historicalLayer.setSource(new ol.source.WMTS(options));
+    currentYear=String(year); currentWmtsOptions=options;
+    applyShift();
     historicalLayer.setOpacity(Number(document.getElementById('opacity').value) / 100);
     historicalLayer.setVisible(true);
     setStatus('Historische kaart ' + year + ' is als transparante laag boven OpenStreetMap ingesteld.', false);
@@ -377,10 +451,8 @@ function escapeHtml(value) {
   });
 }
 document.getElementById('exportMarkers').addEventListener('click',function(){
-  const notes=getNotes();
-  const blob=new Blob([JSON.stringify(notes,null,2)],{type:'application/json'});
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(blob);
+  const blob=new Blob([JSON.stringify(getNotes(),null,2)],{type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
   a.download='markeringen-'+new Date().toISOString().slice(0,10)+'.json';
   a.click(); URL.revokeObjectURL(a.href);
 });
@@ -388,22 +460,19 @@ document.getElementById('importMarkers').addEventListener('click',function(){
   document.getElementById('importFile').click();
 });
 document.getElementById('importFile').addEventListener('change',function(){
-  const file=this.files[0]; this.value='';
-  if(!file) return;
+  const file=this.files[0]; this.value=''; if(!file) return;
   const status=document.getElementById('importStatus');
   file.text().then(function(text){
-    let imported=JSON.parse(text);
+    const imported=JSON.parse(text);
     if(!Array.isArray(imported)) throw new Error('geen lijst');
     const notes=getNotes(); let added=0;
     imported.forEach(function(n){
-      if(!n || !isFinite(n.lat) || !isFinite(n.lon)) return;
-      const dup=notes.some(function(m){return Math.abs(m.lat-n.lat)<1e-9 && Math.abs(m.lon-n.lon)<1e-9 && (m.title||'')===(n.title||'');});
-      if(dup) return;
+      if(!n||!isFinite(n.lat)||!isFinite(n.lon)) return;
+      if(notes.some(function(m){return Math.abs(m.lat-n.lat)<1e-9&&Math.abs(m.lon-n.lon)<1e-9&&(m.title||'')===(n.title||'');})) return;
       const rd=lonLatToRD(Number(n.lon),Number(n.lat));
       notes.push({title:String(n.title||''),description:String(n.description||''),
         x:isFinite(n.x)?Number(n.x):rd[0],y:isFinite(n.y)?Number(n.y):rd[1],
-        lat:Number(n.lat),lon:Number(n.lon),year:n.year||''});
-      added++;
+        lat:Number(n.lat),lon:Number(n.lon),year:n.year||''}); added++;
     });
     localStorage.setItem(storageKey,JSON.stringify(notes));
     drawNotes(); setMarkersMode('all');
