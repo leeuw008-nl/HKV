@@ -22,6 +22,7 @@ header h2 { margin:0 0 5px; font-size:19px; }
 button, select, input, textarea { padding:9px; border:1px solid #bbb; border-radius:5px; font-size:14px; }
 button { background:#174f7a; color:white; border:0; cursor:pointer; }
 .secondary { background:#e7edf2; color:#173f66; }
+#toggleMarkers[aria-pressed="true"] { background:#d52b2b; color:#fff; }
 #map { height:54vh; min-height:320px; width:100%; background:#e8edf0; position:relative; }
 .map-popup { position:relative; box-sizing:border-box; display:inline-block; width:max-content; max-width:min(320px,78vw); min-width:0; background:#fff; border:2px solid #d52b2b; cursor:move; touch-action:none; user-select:none; border-radius:8px; padding:10px 30px 10px 12px; box-shadow:0 3px 14px #0005; font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
 .map-popup strong { display:block; color:#173f66; font-size:14px; margin:0 0 4px; padding-right:2px; }
@@ -91,6 +92,7 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
     <option value="2024">2024</option>
   </select>
   <button class="secondary" id="myLocation">Mijn GPS-positie</button>
+  <button class="secondary" id="toggleMarkers" aria-pressed="true" title="Spelden tonen of verbergen">Mijn opgeslagen markeringen</button>
   <button class="secondary" id="installApp" style="display:none">App installeren</button>
   <label for="opacity">Transparantie:</label>
   <input id="opacity" type="range" min="0" max="100" step="1" value="82">
@@ -177,16 +179,14 @@ const historicalLayer = new ol.layer.Tile({ opacity: 0.82, visible: false });
 
 function pinStyle(color, light) {
   const id='g'+color.replace('#','');
-  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="36" height="64" viewBox="0 0 36 64">'
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="36" height="56" viewBox="0 0 36 56">'
    +'<defs><radialGradient id="'+id+'" cx="35%" cy="30%" r="80%">'
    +'<stop offset="0%" stop-color="'+light+'"/><stop offset="55%" stop-color="'+color+'"/>'
    +'<stop offset="100%" stop-color="'+color+'"/></radialGradient></defs>'
-   +'<path d="M16 24 L18 63 L20 24 Z" fill="#9aa3ab" stroke="#6b7278" stroke-width="0.7"/>'
+   +'<path d="M15.5 24 L18 55 L20.5 24 Z" fill="#9aa3ab" stroke="#6b7278" stroke-width="0.7"/>'
    +'<circle cx="18" cy="14" r="13" fill="url(#'+id+')"/>'
    +'<ellipse cx="13" cy="8" rx="4.5" ry="3" fill="#fff" opacity="0.75"/></svg>';
-  return new ol.style.Style({image:new ol.style.Icon({
-    src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg),
-    anchor:[0.5,0.984], scale:0.85})});
+  return new ol.style.Style({image:new ol.style.Icon({src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg),anchor:[0.5,0.98],anchorXUnits:'fraction',anchorYUnits:'fraction',scale:0.85})});
 }
 const markerSource = new ol.source.Vector();
 const markerLayer = new ol.layer.Vector({
@@ -223,23 +223,30 @@ const popupOverlay = new ol.Overlay({
   autoPan: { margin: 76, animation: { duration: 300 } }
 });
 map.addOverlay(popupOverlay);
-
-let dragStart=null;
-popupElement.addEventListener('pointerdown',function(e){
-  if(e.target.closest('.map-popup-close'))return;
-  dragStart={x:e.clientX,y:e.clientY,off:popupOverlay.getOffset().slice()};
-  popupElement.setPointerCapture(e.pointerId);
-});
-popupElement.addEventListener('pointermove',function(e){
-  if(!dragStart)return;
-  popupOverlay.setOffset([dragStart.off[0]+e.clientX-dragStart.x, dragStart.off[1]+e.clientY-dragStart.y]);
-});
-['pointerup','pointercancel'].forEach(function(t){popupElement.addEventListener(t,function(){dragStart=null;});});
 document.getElementById('closeMarkerPopup').addEventListener('click', function() {
   popupOverlay.setPosition(undefined);
   popupElement.style.display = 'none';
 });
 
+let dragStart=null;
+popupElement.addEventListener('pointerdown',function(e){
+  if(e.target.closest('.map-popup-close')) return;
+  dragStart={x:e.clientX,y:e.clientY,offset:popupOverlay.getOffset().slice()};
+  popupElement.setPointerCapture(e.pointerId); e.preventDefault();
+});
+popupElement.addEventListener('pointermove',function(e){
+  if(!dragStart) return;
+  popupOverlay.setOffset([dragStart.offset[0]+e.clientX-dragStart.x,dragStart.offset[1]+e.clientY-dragStart.y]);
+});
+['pointerup','pointercancel'].forEach(function(t){popupElement.addEventListener(t,function(){dragStart=null;});});
+let markersVisible=true;
+function setMarkersVisible(v){
+  markersVisible=v;
+  markerLayer.setVisible(v); selectedLayer.setVisible(v);
+  document.getElementById('toggleMarkers').setAttribute('aria-pressed',String(v));
+  if(!v){popupOverlay.setPosition(undefined);popupElement.style.display='none';}
+}
+document.getElementById('toggleMarkers').addEventListener('click',function(){setMarkersVisible(!markersVisible);});
 let selected = null;
 const storageKey = 'historischeKaartOmmen';
 const statusBox = document.getElementById('status');
@@ -417,8 +424,9 @@ function showNote(index) {
     '<div style="margin-top:10px"><b>GPS-coördinaten</b><br>' +
     'Breedtegraad: ' + Number(note.lat).toFixed(6) + '<br>' +
     'Lengtegraad: ' + Number(note.lon).toFixed(6) + '</div>'; 
+  if(!markersVisible) setMarkersVisible(true);
+  popupOverlay.setOffset([0,-52]);
   popupElement.style.display = 'block';
-  popupOverlay.setOffset([0,-58]);
   popupOverlay.setPosition(coordinate);
 }
 function deleteNote(index) {
