@@ -176,19 +176,17 @@ const baseLayer=new ol.layer.Tile({source:isLocalFile?new ol.source.XYZ({url:'ht
 const historicalLayer = new ol.layer.Tile({ opacity: 0.82, visible: false });
 
 function pinStyle(color, light) {
-  const id = 'g' + color.slice(1);
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="64" viewBox="0 0 48 64">'
-    + '<defs><radialGradient id="' + id + '" cx="35%" cy="30%" r="85%">'
-    + '<stop offset="0%" stop-color="' + light + '"/><stop offset="60%" stop-color="' + color + '"/>'
-    + '</radialGradient></defs>'
-    + '<ellipse cx="22" cy="60" rx="13" ry="3.5" fill="#000" opacity="0.18"/>'
-    + '<path d="M30 22 L6 62 L33 25 Z" fill="#9aa3ab" stroke="#6b7278" stroke-width="0.7"/>'
-    + '<circle cx="34" cy="14" r="13" fill="url(#' + id + ')"/>'
-    + '<ellipse cx="29" cy="8" rx="4.5" ry="3" fill="#fff" opacity="0.75"/></svg>';
-  return new ol.style.Style({ image: new ol.style.Icon({
-    src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg),
-    anchor: [0.125, 0.969], anchorXUnits: 'fraction', anchorYUnits: 'fraction', scale: 0.85
-  })});
+  const id='g'+color.replace('#','');
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="36" height="64" viewBox="0 0 36 64">'
+   +'<defs><radialGradient id="'+id+'" cx="35%" cy="30%" r="80%">'
+   +'<stop offset="0%" stop-color="'+light+'"/><stop offset="55%" stop-color="'+color+'"/>'
+   +'<stop offset="100%" stop-color="'+color+'"/></radialGradient></defs>'
+   +'<path d="M16 24 L18 63 L20 24 Z" fill="#9aa3ab" stroke="#6b7278" stroke-width="0.7"/>'
+   +'<circle cx="18" cy="14" r="13" fill="url(#'+id+')"/>'
+   +'<ellipse cx="13" cy="8" rx="4.5" ry="3" fill="#fff" opacity="0.75"/></svg>';
+  return new ol.style.Style({image:new ol.style.Icon({
+    src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg),
+    anchor:[0.5,0.984], scale:0.85})});
 }
 const markerSource = new ol.source.Vector();
 const markerLayer = new ol.layer.Vector({
@@ -198,7 +196,7 @@ const markerLayer = new ol.layer.Vector({
 const selectedSource = new ol.source.Vector();
 const selectedLayer = new ol.layer.Vector({
   source: selectedSource,
-  style: pinStyle('#1769aa', '#a8d4f0')
+  style: pinStyle('#d52b2b', '#ffb3b3')
 });
 
 const map = new ol.Map({
@@ -220,29 +218,27 @@ const popupElement = document.getElementById('markerPopup');
 const popupOverlay = new ol.Overlay({
   element: popupElement,
   positioning: 'bottom-center',
-  offset: [0, -46],
+  offset: [0, -30],
   stopEvent: true,
   autoPan: { margin: 76, animation: { duration: 300 } }
 });
 map.addOverlay(popupOverlay);
+
+let dragStart=null;
+popupElement.addEventListener('pointerdown',function(e){
+  if(e.target.closest('.map-popup-close'))return;
+  dragStart={x:e.clientX,y:e.clientY,off:popupOverlay.getOffset().slice()};
+  popupElement.setPointerCapture(e.pointerId);
+});
+popupElement.addEventListener('pointermove',function(e){
+  if(!dragStart)return;
+  popupOverlay.setOffset([dragStart.off[0]+e.clientX-dragStart.x, dragStart.off[1]+e.clientY-dragStart.y]);
+});
+['pointerup','pointercancel'].forEach(function(t){popupElement.addEventListener(t,function(){dragStart=null;});});
 document.getElementById('closeMarkerPopup').addEventListener('click', function() {
   popupOverlay.setPosition(undefined);
   popupElement.style.display = 'none';
 });
-let dragStart = null;
-popupElement.addEventListener('pointerdown', function(e) {
-  if (e.target.closest('.map-popup-close')) return;
-  const off = popupOverlay.getOffset() || [0,-46];
-  dragStart = { x: e.clientX, y: e.clientY, off: [off[0], off[1]] };
-  popupElement.setPointerCapture(e.pointerId);
-});
-popupElement.addEventListener('pointermove', function(e) {
-  if (!dragStart) return;
-  popupOverlay.setOffset([dragStart.off[0] + e.clientX - dragStart.x,
-                          dragStart.off[1] + e.clientY - dragStart.y]);
-});
-['pointerup','pointercancel'].forEach(t => popupElement.addEventListener(t, () => dragStart = null));
-
 
 let selected = null;
 const storageKey = 'historischeKaartOmmen';
@@ -421,8 +417,8 @@ function showNote(index) {
     '<div style="margin-top:10px"><b>GPS-coördinaten</b><br>' +
     'Breedtegraad: ' + Number(note.lat).toFixed(6) + '<br>' +
     'Lengtegraad: ' + Number(note.lon).toFixed(6) + '</div>'; 
-  popupOverlay.setOffset([0, -46]);
   popupElement.style.display = 'block';
+  popupOverlay.setOffset([0,-58]);
   popupOverlay.setPosition(coordinate);
 }
 function deleteNote(index) {
