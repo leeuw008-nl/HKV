@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v38</title>
+<title>Historische Kaartverkenner v39</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -367,7 +367,7 @@ function loadMinuutplanLayer(sh){
   let ok=0,err=0;
   const src=new ol.source.XYZ({
     url:'https://tileserver.huc.knaw.nl/{z}/{x}/{y}.png',
-    projection:'EPSG:3857',crossOrigin:null,maxZoom:21,
+    projection:'EPSG:3857',crossOrigin:null,maxZoom:19,wrapX:false,
     tileGrid:ol.tilegrid.createXYZ({maxZoom:21}),
     tileLoadFunction:function(tile,src){const img=tile.getImage();img.removeAttribute('crossorigin');img.src=src;},
     attributions:'Kadastrale minuutplan 1811-1832 \u00A9 HisGIS / KNAW Humanities Cluster'
@@ -377,9 +377,9 @@ function loadMinuutplanLayer(sh){
   src.on('tileloaderror',function(e){err++;
     if(eersteUrls.length<3&&e.tile){const c=e.tile.getTileCoord();eersteUrls.push('https://tileserver.huc.knaw.nl/'+c[0]+'/'+c[1]+'/'+c[2]+'.png');}
     tileDiag('Minuutplantegels geladen: '+ok+', mislukt: '+err+'\nEerste opgevraagde adressen:\n'+eersteUrls.join('\n')+(window.__corsTest||''));});
-  minuutTileLayer=new ol.layer.Tile({source:src,opacity:Number(document.getElementById('opacity').value)/100,zIndex:5});
+  minuutTileLayer=new ol.layer.Tile({preload:0,source:src,opacity:Number(document.getElementById('opacity').value)/100,zIndex:5});
   map.addLayer(minuutTileLayer);
-  tileDiag('v38: minuutplantegels worden geladen...');
+  tileDiag('v39: minuutplantegels worden geladen...');
   ['zonder','met'].forEach(function(m){
     const im=new Image();if(m==='met')im.crossOrigin='anonymous';
     im.onload=function(){window.__corsTest=(window.__corsTest||'')+'\nTesttegel '+m+' CORS: OK '+im.naturalWidth+'x'+im.naturalHeight;};

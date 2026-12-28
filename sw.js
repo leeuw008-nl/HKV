@@ -1,4 +1,4 @@
-const CACHE = 'kaartverkenner-v38';
+const CACHE = 'kaartverkenner-v39';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-180.png',
   'https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css',
   'https://cdn.jsdelivr.net/npm/ol@10.6.1/dist/ol.js',
@@ -12,8 +12,8 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
-  if (url.hostname === 'tileserver.huc.knaw.nl') return;
-  const isTile = /tile\.openstreetmap\.org|tiles\.arcgis\.com|service\.pdok\.nl/.test(url.hostname);
+  const isMinuut = url.hostname === 'tileserver.huc.knaw.nl';
+  const isTile = isMinuut || /tile\.openstreetmap\.org|tiles\.arcgis\.com|service\.pdok\.nl/.test(url.hostname);
   if (isTile) {
     // Tegels: eerst cache (offline hergebruik van bekeken gebied), anders netwerk en bewaren.
     e.respondWith(caches.open(CACHE + '-tiles').then(async cache => {
