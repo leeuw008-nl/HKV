@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v39</title>
+<title>Historische Kaartverkenner v40</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -369,7 +369,23 @@ function loadMinuutplanLayer(sh){
     url:'https://tileserver.huc.knaw.nl/{z}/{x}/{y}.png',
     projection:'EPSG:3857',crossOrigin:null,maxZoom:19,wrapX:false,
     tileGrid:ol.tilegrid.createXYZ({maxZoom:21}),
-    tileLoadFunction:function(tile,src){const img=tile.getImage();img.removeAttribute('crossorigin');img.src=src;},
+    tileLoadFunction:(function(){
+      let actief=0;const wachtrij=[];
+      function volgende(){
+        while(actief<4&&wachtrij.length){
+          const taak=wachtrij.shift();actief++;
+          const img=taak.tile.getImage();img.removeAttribute('crossorigin');
+          const klaar=function(){actief--;setTimeout(volgende,150);};
+          img.addEventListener('load',klaar,{once:true});
+          img.addEventListener('error',function(){
+            if(!taak.opnieuw){taak.opnieuw=true;setTimeout(function(){wachtrij.push(taak);klaar();},2000);}
+            else klaar();
+          },{once:true});
+          img.src=taak.src;
+        }
+      }
+      return function(tile,src){wachtrij.push({tile:tile,src:src});volgende();};
+    })(),
     attributions:'Kadastrale minuutplan 1811-1832 \u00A9 HisGIS / KNAW Humanities Cluster'
   });
   src.on('tileloadend',function(){ok++;tileDiag('Minuutplantegels geladen: '+ok+', mislukt: '+err);});
@@ -379,7 +395,7 @@ function loadMinuutplanLayer(sh){
     tileDiag('Minuutplantegels geladen: '+ok+', mislukt: '+err+'\nEerste opgevraagde adressen:\n'+eersteUrls.join('\n')+(window.__corsTest||''));});
   minuutTileLayer=new ol.layer.Tile({preload:0,source:src,opacity:Number(document.getElementById('opacity').value)/100,zIndex:5});
   map.addLayer(minuutTileLayer);
-  tileDiag('v39: minuutplantegels worden geladen...');
+  tileDiag('v40: minuutplantegels worden geladen...');
   ['zonder','met'].forEach(function(m){
     const im=new Image();if(m==='met')im.crossOrigin='anonymous';
     im.onload=function(){window.__corsTest=(window.__corsTest||'')+'\nTesttegel '+m+' CORS: OK '+im.naturalWidth+'x'+im.naturalHeight;};
