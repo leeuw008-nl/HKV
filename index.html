@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v34</title>
+<title>Historische Kaartverkenner v35</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -367,11 +367,15 @@ function loadMinuutplanLayer(sh){
   let ok=0,err=0;
   const src=new ol.source.XYZ({
     url:'https://tileserver.huc.knaw.nl/{z}/{x}/{y}.png',
-    crossOrigin:null,maxZoom:21,
+    projection:'EPSG:3857',crossOrigin:null,maxZoom:21,
+    tileGrid:ol.tilegrid.createXYZ({maxZoom:21}),
     attributions:'Kadastrale minuutplan 1811-1832 \u00A9 HisGIS / KNAW Humanities Cluster'
   });
   src.on('tileloadend',function(){ok++;tileDiag('Minuutplantegels geladen: '+ok+', mislukt: '+err);});
-  src.on('tileloaderror',function(){err++;tileDiag('Minuutplantegels geladen: '+ok+', mislukt: '+err);});
+  const eersteUrls=[];
+  src.on('tileloaderror',function(e){err++;
+    if(eersteUrls.length<3&&e.tile){const c=e.tile.getTileCoord();eersteUrls.push('https://tileserver.huc.knaw.nl/'+c[0]+'/'+c[1]+'/'+c[2]+'.png');}
+    tileDiag('Minuutplantegels geladen: '+ok+', mislukt: '+err+'\nEerste opgevraagde adressen:\n'+eersteUrls.join('\n'));});
   minuutTileLayer=new ol.layer.Tile({source:src,opacity:Number(document.getElementById('opacity').value)/100,zIndex:5});
   map.addLayer(minuutTileLayer);
   tileDiag('Minuutplantegels worden geladen...');
