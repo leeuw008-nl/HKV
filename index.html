@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v33</title>
+<title>Historische Kaartverkenner v34</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -360,9 +360,21 @@ async function probeHisgis(){
     if(window.__renderDiag)window.__renderDiag();
   }
 }
+let minuutTileLayer=null;
 function loadMinuutplanLayer(sh){
-  minuutTileUrl='https://tileserver.huc.knaw.nl/{z}/{x}/{y}.png';
-  setMinuutTileSource(sh);
+  historicalLayer.setSource(null);
+  if(minuutTileLayer)map.removeLayer(minuutTileLayer);
+  let ok=0,err=0;
+  const src=new ol.source.XYZ({
+    url:'https://tileserver.huc.knaw.nl/{z}/{x}/{y}.png',
+    crossOrigin:null,maxZoom:21,
+    attributions:'Kadastrale minuutplan 1811-1832 \u00A9 HisGIS / KNAW Humanities Cluster'
+  });
+  src.on('tileloadend',function(){ok++;tileDiag('Minuutplantegels geladen: '+ok+', mislukt: '+err);});
+  src.on('tileloaderror',function(){err++;tileDiag('Minuutplantegels geladen: '+ok+', mislukt: '+err);});
+  minuutTileLayer=new ol.layer.Tile({source:src,opacity:Number(document.getElementById('opacity').value)/100,zIndex:5});
+  map.addLayer(minuutTileLayer);
+  tileDiag('Minuutplantegels worden geladen...');
   setStatus('Kadastrale minuutplan 1811-1832 (HisGIS/KNAW, gegeorefereerd) boven OpenStreetMap.',false);
 }
 let minuutImageLayer=null;
@@ -498,6 +510,7 @@ async function setYear(year) {
     return;
   }
 
+  if(typeof minuutTileLayer!=='undefined'&&minuutTileLayer){map.removeLayer(minuutTileLayer);minuutTileLayer=null;}
   setStatus('Historische kaart ' + year + ' wordt geladen…', false);
   historicalLayer.setVisible(false);
   try {
@@ -573,6 +586,7 @@ document.getElementById('year').addEventListener('change', function() {
 function updateTransparency(value) {
   value = Math.max(0, Math.min(100, Number(value)));
   historicalLayer.setOpacity(value / 100);
+  if(typeof minuutTileLayer!=='undefined'&&minuutTileLayer)minuutTileLayer.setOpacity(value/100);
   document.getElementById('opacity').value = value;
   document.getElementById('opacityValue').textContent = value + '%';
   document.getElementById('opacityFullscreen').value = value;
