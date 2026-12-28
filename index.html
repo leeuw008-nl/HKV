@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v36</title>
+<title>Historische Kaartverkenner v37</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -315,7 +315,7 @@ function updateShiftReadout(){
 }
 
 let minuutplanLayerName=null, minuutplanDiscovery=null;
-const MINUUT_CORR={"MIN04041B02":"MIN04041B03","MIN04041B03":"MIN04041B02"};
+const MINUUT_CORR={'MIN04041B02':'MIN04041B03'};
 function setMinuutplanSource(sh){
   historicalLayer.setSource(new ol.source.TileWMS({
     url:'https://services.rce.geovoorziening.nl/misc/wms',
@@ -379,7 +379,7 @@ function loadMinuutplanLayer(sh){
     tileDiag('Minuutplantegels geladen: '+ok+', mislukt: '+err+'\nEerste opgevraagde adressen:\n'+eersteUrls.join('\n'));});
   minuutTileLayer=new ol.layer.Tile({source:src,opacity:Number(document.getElementById('opacity').value)/100,zIndex:5});
   map.addLayer(minuutTileLayer);
-  tileDiag('Minuutplantegels worden geladen...');
+  tileDiag('v37: minuutplantegels worden geladen...');
   ['zonder','met'].forEach(function(m){
     const im=new Image();if(m==='met')im.crossOrigin='anonymous';
     im.onload=function(){tileDiag('Testtegel '+m+' CORS: OK '+im.naturalWidth+'x'+im.naturalHeight);};
