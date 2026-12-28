@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v44</title>
+<title>Historische Kaartverkenner v45</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -128,6 +128,7 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
   <button class="secondary" id="minuutBlad" style="display:none">Minuutplanblad ophalen (kaartmidden)</button>
 </div>
 <div id="minuutInfo" class="small" style="display:none;background:#fff8e6;border:1px solid #d8b25a;padding:8px;white-space:pre-wrap;word-break:break-all"></div>
+<div id="oudOmmenDiag" style="display:none;background:#eef;border:1px solid #88a;padding:6px;white-space:pre-wrap;font-size:12px"></div>
 <div id="status">Kaart wordt geladen…</div>
 <div id="map">
   <div id="markerPopup" class="map-popup" style="display:none">
@@ -444,7 +445,7 @@ async function probeOudOmmen(){
       const names=[...t.matchAll(/<Name>([^<]+)<\/Name>/g)].map(function(m){return m[1];});
       [...new Set(names)].slice(0,40).forEach(function(n){lines.push('  laag: '+n);});
     }catch(e){lines.push(base+' -> FOUT '+e.message);}
-    showMinuutInfo(lines.join('\n'));
+    const el=document.getElementById('oudOmmenDiag');el.style.display='block';el.textContent=lines.join('\n');
   }
 }
 async function minuutplanAt(coord){
