@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v50</title>
+<title>Historische Kaartverkenner v51</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -655,9 +655,8 @@ document.getElementById('hamburger').addEventListener('click',function(){
   function waitTiles(source){
     return new Promise(function(resolve){
       let pending=0,lastChange=Date.now(),done=false;
-      function bump(d){pending+=d;lastChange=Date.now();}
-      const onStart=function(){bump(1);};
-      const onEnd=function(){bump(-1);};
+      const onStart=function(){pending++;lastChange=Date.now();};
+      const onEnd=function(){pending--;lastChange=Date.now();};
       source.on('tileloadstart',onStart);
       source.on('tileloadend',onEnd);
       source.on('tileloaderror',onEnd);
@@ -678,7 +677,7 @@ document.getElementById('hamburger').addEventListener('click',function(){
     if(!window.MediaRecorder){alert('Video opnemen wordt door deze browser niet ondersteund.');return;}
     busy=true;
     const secPerMap=Math.max(0.5,Number(document.getElementById('videoSecPerMap').value)||2);
-    const years=Object.keys(services);
+    const years=Object.keys(services).sort(function(a,b){return parseInt(a,10)-parseInt(b,10);});
     const coord=lonLatToRD(note.lon,note.lat);
     const resolution=map.getView().getResolution();
     const histOpacity=Number(document.getElementById('opacity').value)/100;
@@ -688,10 +687,39 @@ document.getElementById('hamburger').addEventListener('click',function(){
     const base=new ol.layer.Tile({source:isLocalFile?baseLayer.getSource():new ol.source.OSM()});
     const vmap=new ol.Map({target:holder,layers:[base],pixelRatio:1,controls:[],
       view:new ol.View({projection:rdProjection,center:coord,resolutions:resolutions,resolution:resolution,constrainResolution:true})});
+    function composite(label){
+      vmap.renderSync();
+      const out=document.createElement('canvas');out.width=1920;out.height=1080;
+      const ctx=out.getContext('2d');
+      ctx.fillStyle='#e8edf0';ctx.fillRect(0,0,1920,1080);
+      holder.querySelectorAll('.ol-layer canvas').forEach(function(cv){
+        if(!cv.width)return;
+        const layerEl=cv.closest('.ol-layer');
+        const alpha=layerEl?parseFloat(layerEl.style.opacity||'1'):1;
+        if(!(alpha>0))return;
+        ctx.globalAlpha=alpha;
+        let m=null;try{m=new DOMMatrixReadOnly(cv.style.transform||'none');}catch(e){}
+        if(m&&!m.isIdentity)ctx.setTransform(m.a,m.b,m.c,m.d,m.e,m.f);
+        else ctx.setTransform(1,0,0,1,0,0);
+        ctx.drawImage(cv,0,0);
+      });
+      ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;
+      ctx.fillStyle='#9aa3ab';ctx.beginPath();ctx.moveTo(956,540);ctx.lineTo(960,600);ctx.lineTo(964,540);ctx.fill();
+      ctx.fillStyle='#d52b2b';ctx.beginPath();ctx.arc(960,512,26,0,7);ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.ellipse(950,500,9,6,-0.6,0,7);ctx.fill();
+      ctx.font='bold 64px Arial';const w=ctx.measureText(label).width;
+      ctx.fillStyle='rgba(23,63,102,.88)';
+      ctx.beginPath();ctx.roundRect(36,1080-116,w+48,84,14);ctx.fill();
+      ctx.fillStyle='#fff';ctx.fillText(label,60,1080-58);
+      if(note.title){ctx.font='bold 40px Arial';const tw=ctx.measureText(note.title).width;
+        ctx.fillStyle='rgba(23,63,102,.88)';ctx.beginPath();ctx.roundRect(36,36,tw+44,66,12);ctx.fill();
+        ctx.fillStyle='#fff';ctx.fillText(note.title,58,82);}
+      return out;
+    }
     try{
       vStatus('Kaarten inladen: achtergrond...');
       await waitTiles(base.getSource());
-      const layers=[];
+      const frames=[];
       for(let i=0;i<years.length;i++){
         const year=years[i];
         vStatus('Kaarten inladen: '+(i+1)+' van '+years.length+' ('+year.replace('_','–')+')...');
@@ -705,11 +733,17 @@ document.getElementById('hamburger').addEventListener('click',function(){
           opts.tileGrid=new ol.tilegrid.WMTS({origin:[origin[0]+sh.dx,origin[1]+sh.dy],
             resolutions:grid.getResolutions(),matrixIds:grid.getMatrixIds(),tileSize:grid.getTileSize(0)});
         }
-        const layer=new ol.layer.Tile({source:new ol.source.WMTS(opts),opacity:0});
-        vmap.addLayer(layer);layers.push(layer);
+        const layer=new ol.layer.Tile({source:new ol.source.WMTS(opts),opacity:histOpacity});
+        vmap.addLayer(layer);
         await waitTiles(layer.getSource());
+        const shot=composite(year.replace('_','–'));
+        frames.push(await new Promise(function(r){shot.toBlob(r,'image/jpeg',0.92);}));
+        vmap.removeLayer(layer);
       }
+      vmap.setTarget(null);holder.remove();
       vStatus('Alle kaarten ingeladen. Opnemen...');
+      const bitmaps=[];
+      for(const b of frames)bitmaps.push(await createImageBitmap(b));
       const out=document.createElement('canvas');out.width=1920;out.height=1080;
       const ctx=out.getContext('2d');
       const mimes=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
@@ -719,57 +753,24 @@ document.getElementById('hamburger').addEventListener('click',function(){
       const stopped=new Promise(function(r){rec.onstop=r;});
       const fade=Math.min(0.8,secPerMap/2);
       const total=years.length*secPerMap;
-      function drawFrame(t){
-        const pos=Math.min(t/secPerMap,years.length-0.0001);
-        const i=Math.floor(pos),frac=pos-i;
-        layers.forEach(function(l,j){
-          let o=0;
-          if(j===i)o=1;
-          if(j===i+1&&frac>1-fade/secPerMap)o=(frac-(1-fade/secPerMap))/(fade/secPerMap);
-          if(j===i&&i<years.length-1&&frac>1-fade/secPerMap)o=1-(frac-(1-fade/secPerMap))/(fade/secPerMap);
-          l.setOpacity(o*histOpacity);
-        });
-        vmap.renderSync();
-        ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.fillStyle='#e8edf0';ctx.fillRect(0,0,1920,1080);
-        const canvases=holder.querySelectorAll('.ol-layer canvas');
-        const allLayers=[base].concat(layers);
-        canvases.forEach(function(cv,k){
-          if(!cv.width)return;
-          const layer=allLayers[k];const alpha=layer?layer.getOpacity():1;
-          if(alpha<=0)return;
-          ctx.globalAlpha=alpha;
-          let m=null;
-          try{m=new DOMMatrixReadOnly(cv.style.transform||'none');}catch(e){}
-          if(m&&!m.isIdentity){ctx.setTransform(m.a,m.b,m.c,m.d,m.e,m.f);}
-          else ctx.setTransform(1,0,0,1,0,0);
-          ctx.drawImage(cv,0,0);
-        });
-        ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;
-        // rode speld in het midden
-        ctx.fillStyle='#9aa3ab';ctx.beginPath();ctx.moveTo(956,540);ctx.lineTo(960,600);ctx.lineTo(964,540);ctx.fill();
-        ctx.fillStyle='#d52b2b';ctx.beginPath();ctx.arc(960,512,26,0,7);ctx.fill();
-        ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.ellipse(950,500,9,6,-0.6,0,7);ctx.fill();
-        // jaarlabel
-        const label=years[i].replace('_','–');
-        ctx.font='bold 64px Arial';const w=ctx.measureText(label).width;
-        ctx.fillStyle='rgba(23,63,102,.88)';
-        ctx.beginPath();ctx.roundRect(36,1080-116,w+48,84,14);ctx.fill();
-        ctx.fillStyle='#fff';ctx.fillText(label,60,1080-58);
-        if(note.title){ctx.font='bold 40px Arial';const tw=ctx.measureText(note.title).width;
-          ctx.fillStyle='rgba(23,63,102,.88)';ctx.beginPath();ctx.roundRect(36,36,tw+44,66,12);ctx.fill();
-          ctx.fillStyle='#fff';ctx.fillText(note.title,58,82);}
-      }
       rec.start(250);
       const t0=performance.now();
       await new Promise(function(resolve){
         (function frame(now){
           const t=(now-t0)/1000;
-          drawFrame(Math.min(t,total-0.001));
-          vStatus('Opnemen: kaart '+(Math.min(years.length,Math.floor(t/secPerMap)+1))+' van '+years.length+'...');
+          const pos=Math.min(Math.min(t,total-0.001)/secPerMap,years.length-0.0001);
+          const i=Math.floor(pos),frac=pos-i;
+          ctx.globalAlpha=1;ctx.drawImage(bitmaps[i],0,0);
+          if(i<years.length-1&&frac>1-fade/secPerMap){
+            ctx.globalAlpha=(frac-(1-fade/secPerMap))/(fade/secPerMap);
+            ctx.drawImage(bitmaps[i+1],0,0);ctx.globalAlpha=1;
+          }
+          vStatus('Opnemen: kaart '+(i+1)+' van '+years.length+'...');
           if(t<total)requestAnimationFrame(frame);else resolve();
         })(t0);
       });
       rec.stop();await stopped;
+      bitmaps.forEach(function(b){if(b.close)b.close();});
       const ext=mime.indexOf('mp4')>=0?'mp4':'webm';
       const blob=new Blob(chunks,{type:mime||'video/webm'});
       const url=URL.createObjectURL(blob);
@@ -779,7 +780,8 @@ document.getElementById('hamburger').addEventListener('click',function(){
     }catch(e){
       vStatus('Video maken mislukt: '+e.message);
     }finally{
-      vmap.setTarget(null);holder.remove();busy=false;
+      try{vmap.setTarget(null);}catch(e){}
+      holder.remove();busy=false;
     }
   }
   document.getElementById('saved').addEventListener('click',function(event){
