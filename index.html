@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v48</title>
+<title>Historische Kaartverkenner v49</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -63,7 +63,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #timelineYear{font-weight:bold;color:#173f66;font-size:17px}
 #yearTimeline{width:100%;margin:6px 0 0;padding:0}
 #timelineTicks{display:flex;justify-content:space-between;font-size:10px;color:#666}
-#shiftBar{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
+#shiftBar{flex-wrap:wrap;white-space:nowrap}
+#shiftReadout{flex:0 0 100%;order:99}
 #shiftBar button{flex:0 0 auto}
 </style>
 </head>
@@ -115,7 +116,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
     <option value="2024">2024</option>
   </select>
   <button class="secondary" id="myLocation">Mijn GPS-positie</button>
-  <label for="opacity">Transparantie:</label>
+  <label for="opacity">Tr</label>
   <input id="opacity" type="range" min="0" max="100" step="1" value="82">
   <span id="opacityValue" class="small">82%</span>
 </div>
@@ -132,8 +133,8 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
       <option value="25">25 m</option>
     </select>
   </label>
-  <span id="shiftReadout" class="small"></span>
   <button class="secondary" id="shiftReset">Reset</button>
+  <span id="shiftReadout" class="small"></span>
 </div>
 <div id="status">Kaart wordt geladen…</div>
 <div id="map">
@@ -318,7 +319,7 @@ function updateShiftReadout(){
   const sh=getShift(currentYear);
   const c=rdToLonLat(centerRD[0],centerRD[1]);
   const d=rdToLonLat(centerRD[0]+sh.dx,centerRD[1]+sh.dy);
-  el.textContent=yearLabel(currentYear)+': lengte '+fmtDeg(d[0]-c[0])+' ('+(sh.dx>0?'+':'')+sh.dx+' m oost), breedte '+fmtDeg(d[1]-c[1])+' ('+(sh.dy>0?'+':'')+sh.dy+' m noord)';
+  el.textContent=yearLabel(currentYear)+': l '+fmtDeg(d[0]-c[0])+' ('+(sh.dx>0?'+':'')+sh.dx+' m '+(sh.dx<0?'W':'O')+'), b '+fmtDeg(d[1]-c[1])+' ('+(sh.dy>0?'+':'')+sh.dy+' m '+(sh.dy<0?'Z':'N')+')';
 }
 
 function applyShift(){
