@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v49</title>
+<title>Historische Kaartverkenner v50</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -553,6 +553,7 @@ function drawNotes() {
       'Breedtegraad: ' + Number(note.lat).toFixed(6) + '<br>' +
       'Lengtegraad: ' + Number(note.lon).toFixed(6) + '</div>' +
       '<button type="button" data-show="' + index + '">Tonen op kaart</button> ' +
+      '<button type="button" class="secondary" data-video="' + index + '">Video maken</button> ' +
       '<button type="button" class="secondary" data-delete="' + index + '">Verwijderen</button>' +
       '</div>';
     box.appendChild(div);
@@ -638,6 +639,153 @@ document.getElementById('hamburger').addEventListener('click',function(){
   });
   sel.addEventListener('change',syncFromSelect);
   syncFromSelect();
+})();
+
+// ---- Video van oud naar nieuw rond een markering (Full HD) ----
+(function(){
+  const menu=document.getElementById('menu');
+  const sec=document.createElement('div');
+  sec.innerHTML='<h3>Video oud &rarr; nieuw</h3>'+
+    '<div class="menu-row"><label>Tijd per kaart (sec): <input id="videoSecPerMap" type="number" min="0.5" max="15" step="0.5" value="2" style="width:70px"></label></div>'+
+    '<div class="small">Kies bij een markering hierboven &quot;Video maken&quot;. Eerst worden alle kaartjaren ingeladen, daarna wordt opgenomen in 1920&times;1080. Het zoomniveau van de kaart op dat moment wordt gebruikt, dus zoom eerst zoals je de video wilt hebben.</div>'+
+    '<div id="videoStatus" class="small" style="margin-top:6px"></div>';
+  menu.appendChild(sec);
+  const vStatus=function(t){document.getElementById('videoStatus').innerHTML=t;};
+  let busy=false;
+  function waitTiles(source){
+    return new Promise(function(resolve){
+      let pending=0,lastChange=Date.now(),done=false;
+      function bump(d){pending+=d;lastChange=Date.now();}
+      const onStart=function(){bump(1);};
+      const onEnd=function(){bump(-1);};
+      source.on('tileloadstart',onStart);
+      source.on('tileloadend',onEnd);
+      source.on('tileloaderror',onEnd);
+      const t0=Date.now();
+      const iv=setInterval(function(){
+        if(done)return;
+        if((pending<=0&&Date.now()-lastChange>700&&Date.now()-t0>900)||Date.now()-t0>45000){
+          done=true;clearInterval(iv);
+          source.un('tileloadstart',onStart);source.un('tileloadend',onEnd);source.un('tileloaderror',onEnd);
+          resolve();
+        }
+      },150);
+    });
+  }
+  async function makeVideo(index){
+    if(busy)return;
+    const note=getNotes()[index]; if(!note)return;
+    if(!window.MediaRecorder){alert('Video opnemen wordt door deze browser niet ondersteund.');return;}
+    busy=true;
+    const secPerMap=Math.max(0.5,Number(document.getElementById('videoSecPerMap').value)||2);
+    const years=Object.keys(services);
+    const coord=lonLatToRD(note.lon,note.lat);
+    const resolution=map.getView().getResolution();
+    const histOpacity=Number(document.getElementById('opacity').value)/100;
+    const holder=document.createElement('div');
+    holder.style.cssText='position:fixed;left:-10000px;top:0;width:1920px;height:1080px;';
+    document.body.appendChild(holder);
+    const base=new ol.layer.Tile({source:isLocalFile?baseLayer.getSource():new ol.source.OSM()});
+    const vmap=new ol.Map({target:holder,layers:[base],pixelRatio:1,controls:[],
+      view:new ol.View({projection:rdProjection,center:coord,resolutions:resolutions,resolution:resolution,constrainResolution:true})});
+    try{
+      vStatus('Kaarten inladen: achtergrond...');
+      await waitTiles(base.getSource());
+      const layers=[];
+      for(let i=0;i<years.length;i++){
+        const year=years[i];
+        vStatus('Kaarten inladen: '+(i+1)+' van '+years.length+' ('+year.replace('_','–')+')...');
+        const resp=await fetch(wmtsCapabilitiesUrl(services[year]));
+        const caps=new ol.format.WMTSCapabilities().read(await resp.text());
+        const opts=ol.source.WMTS.optionsFromCapabilities(caps,{layer:'Historische_tijdreis_'+year,matrixSet:'default028mm',style:'default'});
+        opts.projection=rdProjection;opts.crossOrigin='anonymous';
+        const sh=getShift(year);
+        if(sh.dx||sh.dy){
+          const grid=opts.tileGrid,origin=grid.getOrigin(0);
+          opts.tileGrid=new ol.tilegrid.WMTS({origin:[origin[0]+sh.dx,origin[1]+sh.dy],
+            resolutions:grid.getResolutions(),matrixIds:grid.getMatrixIds(),tileSize:grid.getTileSize(0)});
+        }
+        const layer=new ol.layer.Tile({source:new ol.source.WMTS(opts),opacity:0});
+        vmap.addLayer(layer);layers.push(layer);
+        await waitTiles(layer.getSource());
+      }
+      vStatus('Alle kaarten ingeladen. Opnemen...');
+      const out=document.createElement('canvas');out.width=1920;out.height=1080;
+      const ctx=out.getContext('2d');
+      const mimes=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+      const mime=mimes.find(function(m){return MediaRecorder.isTypeSupported(m);})||'';
+      const rec=new MediaRecorder(out.captureStream(30),{mimeType:mime||undefined,videoBitsPerSecond:16000000});
+      const chunks=[];rec.ondataavailable=function(e){if(e.data.size)chunks.push(e.data);};
+      const stopped=new Promise(function(r){rec.onstop=r;});
+      const fade=Math.min(0.8,secPerMap/2);
+      const total=years.length*secPerMap;
+      function drawFrame(t){
+        const pos=Math.min(t/secPerMap,years.length-0.0001);
+        const i=Math.floor(pos),frac=pos-i;
+        layers.forEach(function(l,j){
+          let o=0;
+          if(j===i)o=1;
+          if(j===i+1&&frac>1-fade/secPerMap)o=(frac-(1-fade/secPerMap))/(fade/secPerMap);
+          if(j===i&&i<years.length-1&&frac>1-fade/secPerMap)o=1-(frac-(1-fade/secPerMap))/(fade/secPerMap);
+          l.setOpacity(o*histOpacity);
+        });
+        vmap.renderSync();
+        ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.fillStyle='#e8edf0';ctx.fillRect(0,0,1920,1080);
+        const canvases=holder.querySelectorAll('.ol-layer canvas');
+        const allLayers=[base].concat(layers);
+        canvases.forEach(function(cv,k){
+          if(!cv.width)return;
+          const layer=allLayers[k];const alpha=layer?layer.getOpacity():1;
+          if(alpha<=0)return;
+          ctx.globalAlpha=alpha;
+          let m=null;
+          try{m=new DOMMatrixReadOnly(cv.style.transform||'none');}catch(e){}
+          if(m&&!m.isIdentity){ctx.setTransform(m.a,m.b,m.c,m.d,m.e,m.f);}
+          else ctx.setTransform(1,0,0,1,0,0);
+          ctx.drawImage(cv,0,0);
+        });
+        ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;
+        // rode speld in het midden
+        ctx.fillStyle='#9aa3ab';ctx.beginPath();ctx.moveTo(956,540);ctx.lineTo(960,600);ctx.lineTo(964,540);ctx.fill();
+        ctx.fillStyle='#d52b2b';ctx.beginPath();ctx.arc(960,512,26,0,7);ctx.fill();
+        ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.ellipse(950,500,9,6,-0.6,0,7);ctx.fill();
+        // jaarlabel
+        const label=years[i].replace('_','–');
+        ctx.font='bold 64px Arial';const w=ctx.measureText(label).width;
+        ctx.fillStyle='rgba(23,63,102,.88)';
+        ctx.beginPath();ctx.roundRect(36,1080-116,w+48,84,14);ctx.fill();
+        ctx.fillStyle='#fff';ctx.fillText(label,60,1080-58);
+        if(note.title){ctx.font='bold 40px Arial';const tw=ctx.measureText(note.title).width;
+          ctx.fillStyle='rgba(23,63,102,.88)';ctx.beginPath();ctx.roundRect(36,36,tw+44,66,12);ctx.fill();
+          ctx.fillStyle='#fff';ctx.fillText(note.title,58,82);}
+      }
+      rec.start(250);
+      const t0=performance.now();
+      await new Promise(function(resolve){
+        (function frame(now){
+          const t=(now-t0)/1000;
+          drawFrame(Math.min(t,total-0.001));
+          vStatus('Opnemen: kaart '+(Math.min(years.length,Math.floor(t/secPerMap)+1))+' van '+years.length+'...');
+          if(t<total)requestAnimationFrame(frame);else resolve();
+        })(t0);
+      });
+      rec.stop();await stopped;
+      const ext=mime.indexOf('mp4')>=0?'mp4':'webm';
+      const blob=new Blob(chunks,{type:mime||'video/webm'});
+      const url=URL.createObjectURL(blob);
+      const name='kaartvideo-'+(note.title||'markering').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')+'.'+ext;
+      const a=document.createElement('a');a.href=url;a.download=name;a.click();
+      vStatus('Video klaar ('+ext.toUpperCase()+', 1920×1080, '+Math.round(total)+' sec). Niet automatisch gedownload? <a href="'+url+'" download="'+name+'">Download hier</a>');
+    }catch(e){
+      vStatus('Video maken mislukt: '+e.message);
+    }finally{
+      vmap.setTarget(null);holder.remove();busy=false;
+    }
+  }
+  document.getElementById('saved').addEventListener('click',function(event){
+    const b=event.target.closest('[data-video]');
+    if(b)makeVideo(Number(b.getAttribute('data-video')));
+  });
 })();
 </script>
 </body>
