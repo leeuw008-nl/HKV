@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v47</title>
+<title>Historische Kaartverkenner v48</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -50,15 +50,38 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
 .small { font-size:12px; color:#666; }
 #status { display:none; }
 .ol-control button { background:#174f7a; }
+
+header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#hamburger{background:transparent;color:#fff;font-size:26px;line-height:1;padding:4px 10px;border:1px solid #ffffff66;border-radius:6px}
+#menu{display:none;background:#fff;border-bottom:2px solid #173f66;padding:12px}
+#menu.open{display:block}
+#menu h3{margin:12px 0 8px;color:#173f66;font-size:15px}
+#menu h3:first-child{margin-top:0}
+.menu-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+#timelineBar{background:#fff;padding:10px 14px 6px}
+#timelineTop{display:flex;justify-content:space-between;align-items:baseline}
+#timelineYear{font-weight:bold;color:#173f66;font-size:17px}
+#yearTimeline{width:100%;margin:6px 0 0;padding:0}
+#timelineTicks{display:flex;justify-content:space-between;font-size:10px;color:#666}
+#shiftBar{flex-wrap:nowrap;overflow-x:auto;white-space:nowrap}
+#shiftBar button{flex:0 0 auto}
 </style>
 </head>
 <body>
 <header>
   <h2>Historische Kaartverkenner</h2>
+  <button id="hamburger" aria-label="Menu" aria-expanded="false" title="Menu">&#9776;</button>
 </header>
+<div id="menu"><h3>Markeringen</h3><div class="menu-row"><button class="secondary" id="toggleMarkers" aria-pressed="true" title="Alle spelden tonen of verbergen">Mijn opgeslagen markeringen</button></div>  <h3>Mijn opgeslagen markeringen</h3>
+  <button class="secondary" id="exportMarkers">Markeringen exporteren</button>
+  <button class="secondary" id="importMarkers">Markeringen importeren</button>
+  <input type="file" id="importFile" accept=".json,application/json,text/plain" style="display:none">
+  <span id="importStatus" class="small"></span>
+  <div id="saved"></div>
+<h3>Kaartverschuivingen</h3><div class="menu-row"><button class="secondary" id="exportShifts">Verschuivingen exporteren</button><button class="secondary" id="importShifts">Verschuivingen importeren</button><input type="file" id="importShiftFile" accept=".json,application/json,text/plain" style="display:none"><span id="shiftStatus" class="small"></span></div></div>
+<div id="timelineBar"><div id="timelineTop"><span>Kaartjaar</span><span id="timelineYear"></span></div><input id="yearTimeline" type="range" min="0" max="30" step="1" aria-label="Kaartjaar"><div id="timelineTicks"><span>1823–1829</span><span>1900</span><span>2024</span></div></div>
 <div class="toolbar">
-  <label for="year">Kaartjaar:</label>
-  <select id="year">
+  <select id="year" style="display:none" aria-hidden="true">
     <option value="1823_1829">1823–1829</option>
     <option value="1850">1850</option>
     <option value="1870">1870</option>
@@ -92,13 +115,11 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
     <option value="2024">2024</option>
   </select>
   <button class="secondary" id="myLocation">Mijn GPS-positie</button>
-  <button class="secondary" id="toggleMarkers" aria-pressed="true" title="Alle spelden tonen of verbergen">Mijn opgeslagen markeringen</button>
   <label for="opacity">Transparantie:</label>
   <input id="opacity" type="range" min="0" max="100" step="1" value="82">
   <span id="opacityValue" class="small">82%</span>
 </div>
 <div class="toolbar" id="shiftBar">
-  <span>Kaart verschuiven t.o.v. OSM:</span>
   <button class="secondary" data-shift="-1,0" title="Naar links">&#9664;</button>
   <button class="secondary" data-shift="1,0" title="Naar rechts">&#9654;</button>
   <button class="secondary" data-shift="0,1" title="Omhoog">&#9650;</button>
@@ -113,10 +134,7 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
   </label>
   <span id="shiftReadout" class="small"></span>
   <button class="secondary" id="shiftReset">Reset</button>
-  <button class="secondary" id="exportShifts">Exporteren</button>
-  <button class="secondary" id="importShifts">Importeren</button>
-  <input type="file" id="importShiftFile" accept=".json,application/json,text/plain" style="display:none">
-  <span id="shiftStatus" class="small"></span>
+</div>
 <div id="status">Kaart wordt geladen…</div>
 <div id="map">
   <div id="markerPopup" class="map-popup" style="display:none">
@@ -142,12 +160,6 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
     <button class="secondary" id="cancelMarker">Annuleren</button>
   </div>
   <p class="small">RD-coördinaten in meters (EPSG:28992). GPS-coördinaten in WGS84.</p>
-  <h3>Mijn opgeslagen markeringen</h3>
-  <button class="secondary" id="exportMarkers">Exporteren</button>
-  <button class="secondary" id="importMarkers">Importeren</button>
-  <input type="file" id="importFile" accept=".json,application/json,text/plain" style="display:none">
-  <span id="importStatus" class="small"></span>
-  <div id="saved"></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/proj4@2.11.0/dist/proj4.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/ol@10.6.1/dist/ol.js"></script>
@@ -606,6 +618,26 @@ setYear('1900');
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW:', e)));
 }
+
+// Hamburgermenu en tijdlijn (alleen weergave, bestaande functies ongewijzigd)
+document.getElementById('hamburger').addEventListener('click',function(){
+  const menu=document.getElementById('menu');
+  const open=menu.classList.toggle('open');
+  this.setAttribute('aria-expanded',open?'true':'false');
+});
+(function(){
+  const sel=document.getElementById('year');
+  const tl=document.getElementById('yearTimeline');
+  const lab=document.getElementById('timelineYear');
+  function syncFromSelect(){tl.value=sel.selectedIndex;lab.textContent=sel.options[sel.selectedIndex].textContent;}
+  tl.addEventListener('input',function(){lab.textContent=sel.options[Number(tl.value)].textContent;});
+  tl.addEventListener('change',function(){
+    sel.selectedIndex=Number(tl.value);
+    sel.dispatchEvent(new Event('change'));
+  });
+  sel.addEventListener('change',syncFromSelect);
+  syncFromSelect();
+})();
 </script>
 </body>
 </html>
