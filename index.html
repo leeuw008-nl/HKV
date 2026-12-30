@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v60</title>
+<title>Historische Kaartverkenner v61</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -1040,6 +1040,9 @@ function showGeneral(){
   // wijzigformulier direct onder de pulldown
   const editBox=document.getElementById('editBox');
   general.after(editBox);
+  // video-instelling + voortgang in het markeringformulier (was verborgen onder Algemeen)
+  const vsec=document.getElementById('videoStatus');
+  if(vsec)editBox.appendChild(vsec.parentNode);
   // acties van de gekozen markering onderaan zijn formulier
   const actions=document.createElement('div');actions.className='menu-row';actions.style.marginTop='8px';
   actions.innerHTML='<button type="button" class="secondary" id="selShow">Tonen op kaart</button>'+
@@ -1052,6 +1055,7 @@ function showGeneral(){
     const mapBtn={selShow:'data-show',selVideo:'data-video',selDelete:'data-delete'};
     const attr=mapBtn[e.target.id];if(!attr)return;
     const btn=document.querySelector('['+attr+'="'+i+'"]');
+    if(e.target.id==='selVideo')document.getElementById('videoStatus').textContent='Video starten: kaarten inladen...';
     if(btn)btn.click();
     if(e.target.id==='selDelete')setTimeout(function(){
       document.getElementById('markerSelect').value='';showGeneral();refreshMarkerSelect();
