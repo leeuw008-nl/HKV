@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v53</title>
+<title>Historische Kaartverkenner v55</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -546,6 +546,20 @@ document.getElementById('importFile').addEventListener('change',function(){
     status.textContent=added+' markering(en) geimporteerd.';
   }).catch(function(e){status.textContent='Import mislukt: '+e.message;});
 });
+
+function pointForYear(note){
+  const p=(note.points&&typeof currentYear!=='undefined'&&currentYear&&note.points[currentYear])||null;
+  if(p)return [Number(p.x),Number(p.y)];
+  return lonLatToRD(note.lon,note.lat);
+}
+
+function markerShiftSummary(note){
+  if(!note.shifts)return '';
+  return Object.keys(note.shifts).sort(function(a,b){return parseInt(a,10)-parseInt(b,10);})
+    .filter(function(y){return note.shifts[y]&&(note.shifts[y].dx||note.shifts[y].dy);})
+    .map(function(y){const m=note.shifts[y];return y.replace('_','–')+': '+(m.dx>0?'+':'')+m.dx+', '+(m.dy>0?'+':'')+m.dy+' m';})
+    .join(' · ');
+}
 function drawNotes() {
   markerSource.clear();
   const box = document.getElementById('saved');
@@ -561,6 +575,7 @@ function drawNotes() {
     div.innerHTML = '<summary>' + escapeHtml(note.title || 'Zonder titel') + '</summary>' +
       '<div class="note-details">' +
       (note.description ? '<div>' + escapeHtml(note.description).replace(/\n/g, '<br>') + '</div>' : '') +
+      (markerShiftSummary(note)?'<div class="small" style="margin-top:6px"><b>Eigen kaartverschuiving:</b> '+markerShiftSummary(note)+'</div>':'') +
       '<div class="small" style="margin-top:6px"><b>GPS-coördinaten</b><br>' +
       'Breedtegraad: ' + Number(note.lat).toFixed(6) + '<br>' +
       'Lengtegraad: ' + Number(note.lon).toFixed(6) + '</div>' +
@@ -837,6 +852,14 @@ function editMarkerClick(coord){
     '<div class="menu-row"><label>Zoomniveau: <input id="editZoom" type="number" min="0" max="18" step="0.5" style="width:70px"></label>'+
     '<button type="button" class="secondary" id="editZoomCurrent">Huidige zoom overnemen</button></div>'+
     '<div id="editPointInfo" class="small" style="margin:6px 0"></div>'+'<div id="editShiftInfo" class="small" style="margin:6px 0"></div>'+
+    '<div class="menu-row"><span>Eigen verschuiving deze kaart:</span>'+
+    '<button type="button" class="secondary" data-mshift="-1,0" title="Naar links">&#9664;</button>'+
+    '<button type="button" class="secondary" data-mshift="1,0" title="Naar rechts">&#9654;</button>'+
+    '<button type="button" class="secondary" data-mshift="0,1" title="Omhoog">&#9650;</button>'+
+    '<button type="button" class="secondary" data-mshift="0,-1" title="Omlaag">&#9660;</button></div>'+
+    '<div class="menu-row"><label>O/W (m): <input id="editShiftDx" type="number" step="1" style="width:80px"></label>'+
+    '<label>N/Z (m): <input id="editShiftDy" type="number" step="1" style="width:80px"></label>'+
+    '<button type="button" class="secondary" id="editShiftReset">Eigen verschuiving op 0</button></div>'+
     '<div class="small">Klik op de kaart om het markeringspunt voor de huidige kaart te verplaatsen. Wissel van kaartjaar om het punt per kaart apart in te stellen; sla daarna op. Zonder klik blijft het punt zoals het was.</div>'+
     '<div class="menu-row" style="margin-top:8px"><button type="button" id="editSave">Opslaan</button>'+
     '<button type="button" class="secondary" id="editCancel">Annuleren</button></div>';
@@ -916,12 +939,44 @@ function updateEditShiftInfo(){
   const el=document.getElementById('editShiftInfo');if(!el)return;
   if(typeof editState==='undefined'||!editState){el.textContent='';return;}
   const m=(editState.shifts&&editState.shifts[currentYear])||{dx:0,dy:0};
+  const dxEl=document.getElementById('editShiftDx'),dyEl=document.getElementById('editShiftDy');
+  if(dxEl&&document.activeElement!==dxEl)dxEl.value=m.dx;
+  if(dyEl&&document.activeElement!==dyEl)dyEl.value=m.dy;
   el.textContent='Eigen kaartverschuiving van deze markering voor kaart '+(currentYear||'')+': '+
     (m.dx>0?'+':'')+m.dx+' m O/W, '+(m.dy>0?'+':'')+m.dy+' m N/Z. '+
     'Gebruik de pijltjes boven de kaart om deze aan te passen (Reset zet alleen deze op 0).';
 }
 document.getElementById('year').addEventListener('change',function(){
   setTimeout(updateEditShiftInfo,50);
+});
+
+// Zichtbare bediening eigen verschuiving in het wijzigformulier
+document.addEventListener('click',function(event){
+  const b=event.target.closest('[data-mshift]');
+  if(b&&typeof editState!=='undefined'&&editState&&currentYear){
+    const step=Number(document.getElementById('shiftStep').value)||5;
+    const p=b.getAttribute('data-mshift').split(',');
+    editState.shifts=editState.shifts||{};
+    const cur=editState.shifts[currentYear]||{dx:0,dy:0};
+    cur.dx+=Number(p[0])*step;cur.dy+=Number(p[1])*step;
+    editState.shifts[currentYear]=cur;
+    applyShift();updateEditShiftInfo();return;
+  }
+  if(event.target.id==='editShiftReset'&&typeof editState!=='undefined'&&editState&&currentYear){
+    if(editState.shifts)delete editState.shifts[currentYear];
+    applyShift();updateEditShiftInfo();
+  }
+});
+['editShiftDx','editShiftDy'].forEach(function(id){
+  document.addEventListener('change',function(event){
+    if(event.target.id!==id)return;
+    if(typeof editState==='undefined'||!editState||!currentYear)return;
+    editState.shifts=editState.shifts||{};
+    editState.shifts[currentYear]={
+      dx:Number(document.getElementById('editShiftDx').value)||0,
+      dy:Number(document.getElementById('editShiftDy').value)||0};
+    applyShift();updateEditShiftInfo();
+  });
 });
 </script>
 </body>
