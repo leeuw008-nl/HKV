@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v57</title>
+<title>Historische Kaartverkenner v58</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -67,10 +67,25 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #shiftReadout{flex:0 0 100%;order:99}
 #shiftBar button{flex:0 0 auto}
 
-#markerSelect{width:100%;margin-bottom:6px}
-#formControls{border-top:2px solid #173f66;margin-top:10px;padding-top:8px;background:#fff}
-#formControls .toolbar{padding:6px 0}
-#yearTimeline2{width:100%}
+/* Vaste indeling: header / menu (eigen scroll) / bediening / kaart */
+html,body{height:100dvh;overflow:hidden}
+body{display:flex;flex-direction:column}
+header{flex:0 0 auto;padding:8px 12px}
+header h2{margin:0}
+#menu{flex:0 1 auto;max-height:44dvh;overflow-y:auto;overscroll-behavior:contain}
+#menu.open{display:block}
+#markerSelectWrap{position:sticky;top:-12px;background:#fff;padding:10px 0 6px;z-index:3}
+#markerSelect{width:100%}
+#saved{display:none!important}
+#timelineBar{flex:0 0 auto;padding:6px 12px 2px;border-top:2px solid #173f66}
+.toolbar{flex:0 0 auto;padding:5px 10px;flex-wrap:nowrap;align-items:center}
+#opacity{flex:1;min-width:50px;padding:0}
+#shiftBar{flex-wrap:wrap}
+#shiftReadout{flex:1 1 auto;order:0}
+#map{flex:1 1 auto;height:auto!important;min-height:0!important}
+.panel{min-height:0}
+#generalBox .panel{padding:0}
+@media(max-width:600px){#menu{max-height:46dvh}.toolbar{gap:6px}button,select,input{padding:7px}}
 </style>
 </head>
 <body>
@@ -985,7 +1000,7 @@ document.addEventListener('click',function(event){
   });
 });
 
-// ---- Pulldown markering + formulier met bediening onderaan (zoals boven hoofdpagina) ----
+// ---- Pulldown: Algemeen of één markering; geen lange lijst meer ----
 function refreshMarkerSelect(){
   const sel=document.getElementById('markerSelect');if(!sel)return;
   const cur=sel.value;
@@ -995,78 +1010,62 @@ function refreshMarkerSelect(){
     o.textContent=note.title||('Markering '+(i+1));sel.appendChild(o);
   });
   if(cur!==''&&Number(cur)<getNotes().length)sel.value=cur;
+  else if(cur!==''){sel.value='';showGeneral();}
+}
+function showGeneral(){
+  document.getElementById('generalBox').style.display='block';
+  const eb=document.getElementById('editBox');
+  if(eb.style.display!=='none')document.getElementById('editCancel').click();
+  activeMarkerIndex=null;applyShift();updateShiftReadout();
 }
 (function(){
   const menu=document.getElementById('menu');
-  const wrap=document.createElement('div');
-  wrap.innerHTML='<h3>Markeringen:</h3><select id="markerSelect" aria-label="Markering kiezen"></select>'+
-    '<div id="generalBox" class="small">Algemeen: de bediening hieronder werkt op de algemene kaartverschuiving.</div>';
-  menu.insertBefore(wrap,menu.firstChild);
+  const wrap=document.createElement('div');wrap.id='markerSelectWrap';
+  wrap.innerHTML='<h3 style="margin:0 0 6px">Markeringen:</h3>'+
+    '<select id="markerSelect" aria-label="Markering kiezen"></select>';
+  const general=document.createElement('div');general.id='generalBox';
+  // alle bestaande menu-onderdelen (behalve de lange lijst) onder Algemeen
+  Array.from(menu.children).forEach(function(child){
+    if(child.id!=='saved')general.appendChild(child);
+  });
+  const saved=document.getElementById('saved'); // blijft bestaan, alleen verborgen
+  menu.appendChild(wrap);menu.appendChild(general);menu.appendChild(saved);
+  // gekozen kaartpunt / nieuwe markering ook onder Algemeen
+  const panel=document.querySelector('.panel');
+  if(panel)general.appendChild(panel);
   // wijzigformulier direct onder de pulldown
   const editBox=document.getElementById('editBox');
-  wrap.after(editBox);
-  // bediening onderaan het formulier, zelfde als boven de hoofdpagina
-  const fc=document.createElement('div');fc.id='formControls';
-  fc.innerHTML=
-   '<div id="timelineTop2" style="display:flex;justify-content:space-between"><span>Kaartjaar &nbsp;<span id="zoomLevel2" class="small"></span></span><span id="timelineYear2" style="font-weight:bold;color:#173f66"></span></div>'+
-   '<input id="yearTimeline2" type="range" min="0" step="1" aria-label="Kaartjaar">'+
-   '<div class="toolbar" style="flex-wrap:nowrap;white-space:nowrap;overflow-x:auto">'+
-   '<button class="secondary" id="myLocation2">Mijn GPS-positie</button>'+
-   '<label for="opacity2">Tr</label><input id="opacity2" type="range" min="0" max="100" step="1" style="flex:1;min-width:60px">'+
-   '<span id="opacityValue2" class="small"></span></div>'+
-   '<div class="toolbar" style="flex-wrap:wrap;white-space:nowrap">'+
-   '<button class="secondary" data-shift2="-1,0" title="Naar links">&#9664;</button>'+
-   '<button class="secondary" data-shift2="1,0" title="Naar rechts">&#9654;</button>'+
-   '<button class="secondary" data-shift2="0,1" title="Omhoog">&#9650;</button>'+
-   '<button class="secondary" data-shift2="0,-1" title="Omlaag">&#9660;</button>'+
-   '<label>Stap: <select id="shiftStep2"><option value="1">1 m</option><option value="5" selected>5 m</option><option value="10">10 m</option><option value="25">25 m</option></select></label>'+
-   '<button class="secondary" id="shiftReset2">Reset</button>'+
-   '<span id="shiftReadout2" class="small" style="flex:0 0 100%"></span></div>';
-  editBox.after(fc);
-  refreshMarkerSelect();
-  // synchronisatie met de bediening boven de hoofdpagina
-  const sel=document.getElementById('year'),tl=document.getElementById('yearTimeline'),tl2=document.getElementById('yearTimeline2');
-  tl2.max=tl.max;
-  function syncTimeline(){tl2.value=sel.selectedIndex;
-    document.getElementById('timelineYear2').textContent=sel.options[sel.selectedIndex].textContent;
-    document.getElementById('zoomLevel2').textContent=document.getElementById('zoomLevel').textContent;}
-  tl2.addEventListener('input',function(){document.getElementById('timelineYear2').textContent=sel.options[Number(tl2.value)].textContent;});
-  tl2.addEventListener('change',function(){sel.selectedIndex=Number(tl2.value);sel.dispatchEvent(new Event('change'));});
-  sel.addEventListener('change',syncTimeline);
-  map.getView().on('change:resolution',syncTimeline);
-  const op=document.getElementById('opacity'),op2=document.getElementById('opacity2');
-  function syncOpacity(){op2.value=op.value;document.getElementById('opacityValue2').textContent=op.value+'%';}
-  op2.addEventListener('input',function(){updateTransparency(op2.value);syncOpacity();});
-  op.addEventListener('input',syncOpacity);
-  document.getElementById('myLocation2').addEventListener('click',function(){document.getElementById('myLocation').click();});
-  const step=document.getElementById('shiftStep'),step2=document.getElementById('shiftStep2');
-  step2.addEventListener('change',function(){step.value=step2.value;});
-  step.addEventListener('change',function(){step2.value=step.value;});
-  fc.querySelectorAll('[data-shift2]').forEach(function(btn){
-    btn.addEventListener('click',function(){
-      const p=btn.getAttribute('data-shift2').split(',');
-      changeShift(Number(p[0])*Number(step2.value),Number(p[1])*Number(step2.value));
-    });
+  general.after(editBox);
+  // acties van de gekozen markering onderaan zijn formulier
+  const actions=document.createElement('div');actions.className='menu-row';actions.style.marginTop='8px';
+  actions.innerHTML='<button type="button" class="secondary" id="selShow">Tonen op kaart</button>'+
+    '<button type="button" class="secondary" id="selVideo">Video maken</button>'+
+    '<button type="button" class="secondary" id="selDelete">Verwijderen</button>';
+  editBox.appendChild(actions);
+  function selectedIndex(){const v=document.getElementById('markerSelect').value;return v===''?null:Number(v);}
+  actions.addEventListener('click',function(e){
+    const i=selectedIndex();if(i===null)return;
+    const mapBtn={selShow:'data-show',selVideo:'data-video',selDelete:'data-delete'};
+    const attr=mapBtn[e.target.id];if(!attr)return;
+    const btn=document.querySelector('['+attr+'="'+i+'"]');
+    if(btn)btn.click();
+    if(e.target.id==='selDelete')setTimeout(function(){
+      document.getElementById('markerSelect').value='';showGeneral();refreshMarkerSelect();
+    },50);
   });
-  document.getElementById('shiftReset2').addEventListener('click',function(){document.getElementById('shiftReset').click();});
-  new MutationObserver(function(){
-    document.getElementById('shiftReadout2').textContent=document.getElementById('shiftReadout').textContent;
-  }).observe(document.getElementById('shiftReadout'),{childList:true,characterData:true,subtree:true});
-  syncTimeline();syncOpacity();
-  document.getElementById('shiftReadout2').textContent=document.getElementById('shiftReadout').textContent;
-  // pulldown-keuze
+  refreshMarkerSelect();
   document.getElementById('markerSelect').addEventListener('change',function(){
-    const general=document.getElementById('generalBox');
-    if(this.value===''){
-      if(editBox.style.display!=='none')document.getElementById('editCancel').click();
-      activeMarkerIndex=null;applyShift();updateShiftReadout();
-      general.style.display='block';
-      return;
-    }
+    if(this.value===''){showGeneral();return;}
     general.style.display='none';
     const btn=document.querySelector('[data-edit="'+Number(this.value)+'"]');
     if(btn)btn.click();
+    menu.scrollTop=0;
   });
+  // kaart opnieuw laten meten als menu opent/sluit
+  document.getElementById('hamburger').addEventListener('click',function(){
+    setTimeout(function(){map.updateSize();},60);
+  });
+  setTimeout(function(){map.updateSize();},100);
 })();
 </script>
 </body>
