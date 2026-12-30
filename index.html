@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v61</title>
+<title>Historische Kaartverkenner v62</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -746,7 +746,7 @@ document.getElementById('hamburger').addEventListener('click',function(){
     const base=new ol.layer.Tile({source:isLocalFile?baseLayer.getSource():new ol.source.OSM()});
     const vmap=new ol.Map({target:holder,layers:[base],pixelRatio:1,controls:[],
       view:new ol.View({projection:rdProjection,center:coord,resolutions:resolutions,resolution:resolution,constrainResolution:true})});
-    function composite(label){
+    function composite(label,year){
       vmap.renderSync();
       const out=document.createElement('canvas');out.width=1920;out.height=1080;
       const ctx=out.getContext('2d');
@@ -763,9 +763,12 @@ document.getElementById('hamburger').addEventListener('click',function(){
         ctx.drawImage(cv,0,0);
       });
       ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;
-      ctx.fillStyle='#9aa3ab';ctx.beginPath();ctx.moveTo(956,540);ctx.lineTo(960,600);ctx.lineTo(964,540);ctx.fill();
-      ctx.fillStyle='#d52b2b';ctx.beginPath();ctx.arc(960,512,26,0,7);ctx.fill();
-      ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.ellipse(950,500,9,6,-0.6,0,7);ctx.fill();
+      const pp=(note.points&&year&&note.points[year])?note.points[year]:null;
+      const px=960+(((pp?Number(pp.x):coord[0])-coord[0])/resolution);
+      const py=540-(((pp?Number(pp.y):coord[1])-coord[1])/resolution);
+      ctx.fillStyle='#9aa3ab';ctx.beginPath();ctx.moveTo(px-4,py-60);ctx.lineTo(px,py);ctx.lineTo(px+4,py-60);ctx.fill();
+      ctx.fillStyle='#d52b2b';ctx.beginPath();ctx.arc(px,py-88,26,0,7);ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.ellipse(px-10,py-100,9,6,-0.6,0,7);ctx.fill();
       ctx.font='bold 64px Arial';const w=ctx.measureText(label).width;
       ctx.fillStyle='rgba(23,63,102,.88)';
       ctx.beginPath();ctx.roundRect(36,1080-116,w+48,84,14);ctx.fill();
@@ -795,7 +798,7 @@ document.getElementById('hamburger').addEventListener('click',function(){
         const layer=new ol.layer.Tile({source:new ol.source.WMTS(opts),opacity:histOpacity});
         vmap.addLayer(layer);
         await waitTiles(layer.getSource());
-        const shot=composite(year.replace('_','–'));
+        const shot=composite(year.replace('_','–'),year);
         frames.push(await new Promise(function(r){shot.toBlob(r,'image/jpeg',0.92);}));
         vmap.removeLayer(layer);
       }
