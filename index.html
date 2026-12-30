@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v63</title>
+<title>Historische Kaartverkenner v64</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -713,16 +713,16 @@ document.getElementById('hamburger').addEventListener('click',function(){
   let busy=false;
   function waitTiles(source){
     return new Promise(function(resolve){
-      let pending=0,lastChange=Date.now(),done=false;
+      let pending=0,loaded=0,lastChange=Date.now(),done=false;
       const onStart=function(){pending++;lastChange=Date.now();};
-      const onEnd=function(){pending--;lastChange=Date.now();};
+      const onEnd=function(){pending--;loaded++;lastChange=Date.now();};
       source.on('tileloadstart',onStart);
       source.on('tileloadend',onEnd);
       source.on('tileloaderror',onEnd);
       const t0=Date.now();
       const iv=setInterval(function(){
         if(done)return;
-        if((pending<=0&&Date.now()-lastChange>700&&Date.now()-t0>900)||Date.now()-t0>45000){
+        if((loaded>0&&pending<=0&&Date.now()-lastChange>700&&Date.now()-t0>900)||Date.now()-t0>45000){
           done=true;clearInterval(iv);
           source.un('tileloadstart',onStart);source.un('tileloadend',onEnd);source.un('tileloaderror',onEnd);
           resolve();
@@ -769,17 +769,19 @@ document.getElementById('hamburger').addEventListener('click',function(){
       ctx.fillStyle='#9aa3ab';ctx.beginPath();ctx.moveTo(px-4,py-60);ctx.lineTo(px,py);ctx.lineTo(px+4,py-60);ctx.fill();
       ctx.fillStyle='#d52b2b';ctx.beginPath();ctx.arc(px,py-88,26,0,7);ctx.fill();
       ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.ellipse(px-10,py-100,9,6,-0.6,0,7);ctx.fill();
+      let labelY=36;
+      if(note.title){ctx.font='bold 40px Arial';const tw=ctx.measureText(note.title).width;
+        ctx.fillStyle='rgba(23,63,102,.88)';ctx.beginPath();ctx.roundRect(36,labelY,tw+44,66,12);ctx.fill();
+        ctx.fillStyle='#fff';ctx.fillText(note.title,58,labelY+46);labelY+=78;}
       ctx.font='bold 64px Arial';const w=ctx.measureText(label).width;
       ctx.fillStyle='rgba(23,63,102,.88)';
-      ctx.beginPath();ctx.roundRect(36,1080-116,w+48,84,14);ctx.fill();
-      ctx.fillStyle='#fff';ctx.fillText(label,60,1080-58);
-      if(note.title){ctx.font='bold 40px Arial';const tw=ctx.measureText(note.title).width;
-        ctx.fillStyle='rgba(23,63,102,.88)';ctx.beginPath();ctx.roundRect(36,36,tw+44,66,12);ctx.fill();
-        ctx.fillStyle='#fff';ctx.fillText(note.title,58,82);}
+      ctx.beginPath();ctx.roundRect(36,labelY,w+48,84,14);ctx.fill();
+      ctx.fillStyle='#fff';ctx.fillText(label,60,labelY+58);
       return out;
     }
     try{
       vStatus('Kaarten inladen: achtergrond...');
+      vmap.renderSync();
       await waitTiles(base.getSource());
       const frames=[];
       for(let i=0;i<years.length;i++){
@@ -797,7 +799,9 @@ document.getElementById('hamburger').addEventListener('click',function(){
         }
         const layer=new ol.layer.Tile({source:new ol.source.WMTS(opts),opacity:histOpacity});
         vmap.addLayer(layer);
+        vmap.renderSync();
         await waitTiles(layer.getSource());
+        vmap.renderSync();
         const shot=composite(year.replace('_','–'),year);
         frames.push(await new Promise(function(r){shot.toBlob(r,'image/jpeg',0.92);}));
         vmap.removeLayer(layer);
@@ -815,6 +819,8 @@ document.getElementById('hamburger').addEventListener('click',function(){
       const stopped=new Promise(function(r){rec.onstop=r;});
       const fade=Math.min(0.8,secPerMap/2);
       const total=years.length*secPerMap;
+      ctx.globalAlpha=1;ctx.drawImage(bitmaps[0],0,0);
+      await new Promise(function(r){setTimeout(r,350);});
       rec.start(250);
       const t0=performance.now();
       let lastShown=-1;
@@ -1066,6 +1072,14 @@ function showGeneral(){
     },50);
   });
   refreshMarkerSelect();
+  ['editSave','editCancel'].forEach(function(id){
+    document.getElementById(id).addEventListener('click',function(){
+      setTimeout(function(){
+        document.getElementById('markerSelect').value='';
+        refreshMarkerSelect();showGeneral();
+      },80);
+    });
+  });
   document.getElementById('markerSelect').addEventListener('change',function(){
     if(this.value===''){showGeneral();return;}
     general.style.display='none';
