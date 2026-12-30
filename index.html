@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v67</title>
+<title>Historische Kaartverkenner v68</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -763,20 +763,26 @@ document.getElementById('hamburger').addEventListener('click',function(){
         if(m&&!m.isIdentity)ctx.setTransform(m.a,m.b,m.c,m.d,m.e,m.f);
         else ctx.setTransform(1,0,0,1,0,0);
         let src=cv;
-        if(li>0&&typeof beeldVoor==='function'){
+        const allCv=holder.querySelectorAll('.ol-layer canvas');
+        const isHist=(allCv.length>1)?(li===allCv.length-1):true;
+        if(isHist&&typeof beeldVoor==='function'){
           const bv=beeldVoor(year);
-          ctx.filter='brightness('+bv.b+'%) contrast('+bv.c+'%)';
-          if(bv.m!==100){
+          if(bv.b!==100||bv.c!==100||bv.m!==100){
             const tmp=document.createElement('canvas');tmp.width=cv.width;tmp.height=cv.height;
             const tctx=tmp.getContext('2d');tctx.drawImage(cv,0,0);
             const img=tctx.getImageData(0,0,tmp.width,tmp.height),d=img.data;
             const lut=new Uint8ClampedArray(256),exp=100/bv.m;
-            for(let k=0;k<256;k++)lut[k]=Math.round(255*Math.pow(k/255,exp));
+            for(let k=0;k<256;k++){
+              let v=k*(bv.b/100);
+              v=(v-128)*(bv.c/100)+128;
+              v=Math.max(0,Math.min(255,v));
+              lut[k]=Math.round(255*Math.pow(v/255,exp));
+            }
             for(let k=0;k<d.length;k+=4){d[k]=lut[d[k]];d[k+1]=lut[d[k+1]];d[k+2]=lut[d[k+2]];}
             tctx.putImageData(img,0,0);src=tmp;
           }
         }
-        ctx.drawImage(src,0,0);ctx.filter='none';
+        ctx.drawImage(src,0,0);
       });
       ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;
       const pp=(note.points&&year&&note.points[year])?note.points[year]:null;
