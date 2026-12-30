@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v64</title>
+<title>Historische Kaartverkenner v65</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -24,7 +24,7 @@ button { background:#174f7a; color:white; border:0; cursor:pointer; }
 .secondary { background:#e7edf2; color:#173f66; }
 #toggleMarkers[aria-pressed="true"] { background:#d52b2b; color:#fff; }
 #map { height:54vh; min-height:320px; width:100%; background:#e8edf0; position:relative; }
-.map-popup { position:relative; box-sizing:border-box; display:inline-block; width:max-content; max-width:min(320px,78vw); min-width:0; background:#fff; border:2px solid #d52b2b; cursor:move; touch-action:none; user-select:none; border-radius:8px; padding:10px 30px 10px 12px; box-shadow:0 3px 14px #0005; font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
+.map-popup { position:relative; box-sizing:border-box; display:inline-block; width:max-content; max-width:min(320px,78vw); min-width:0; background:#fff; border:2px solid #173f66; cursor:move; touch-action:none; user-select:none; border-radius:8px; padding:10px 30px 10px 12px; box-shadow:0 3px 14px #0005; font-size:12px; line-height:1.4; overflow-wrap:anywhere; }
 .map-popup strong { display:block; color:#173f66; font-size:14px; margin:0 0 4px; padding-right:2px; }
 .map-popup-close { position:absolute; top:3px; right:4px; width:24px; height:24px; padding:0; margin:0; border:0; border-radius:50%; background:transparent; color:#555; font-size:21px; line-height:22px; cursor:pointer; }
 .map-popup-close:hover { background:#e9eef2; color:#173f66; }
@@ -247,20 +247,22 @@ var svg=q+'svg xmlns="http://www.w3.org/2000/svg" width="36" height="56" viewBox
 +q+'defs>'+q+'radialGradient id="'+id+'" cx="35%" cy="30%" r="80%">'
 +q+'stop offset="0%" stop-color="'+l+'"/>'+q+'stop offset="55%" stop-color="'+c+'"/>'
 +q+'stop offset="100%" stop-color="'+c+'"/>'+q+'/radialGradient>'+q+'/defs>'
-+q+'path d="M16.5 24 L18 55 L19.5 24 Z" fill="#9aa3ab" stroke="#6b7278" stroke-width="0.7"/>'
-+q+'circle cx="18" cy="14" r="13" fill="url(#'+id+')"/>'
++q+'path d="M14.5 22 L18 56 L21.5 22 Z" fill="#fff"/>'
++q+'circle cx="18" cy="14" r="15.5" fill="#fff"/>'
++q+'path d="M16.5 24 L18 55 L19.5 24 Z" fill="'+c+'"/>'
++q+'circle cx="18" cy="14" r="13" fill="url(#'+id+')" stroke="#fff" stroke-width="1.5"/>'
 +q+'ellipse cx="13" cy="8" rx="4.5" ry="3" fill="#fff" opacity="0.75"/>'+q+'/svg>';
 var enc=window['encode'+'URIComponent'];
 return new ol.style.Style({image:new ol.style.Icon({src:'data:image/svg+xml;charset=utf-8,'+enc(svg),anchor:[0.5,1],scale:0.85})});}
 const markerSource = new ol.source.Vector();
 const markerLayer = new ol.layer.Vector({
   source: markerSource,
-  style: pinStyle('#d52b2b', '#ffb3b3')
+  style: pinStyle('#173f66', '#7fa8c9')
 });
 const selectedSource = new ol.source.Vector();
 const selectedLayer = new ol.layer.Vector({
   source: selectedSource,
-  style: pinStyle('#d52b2b', '#ffb3b3')
+  style: pinStyle('#173f66', '#7fa8c9')
 });
 
 const map = new ol.Map({
@@ -751,7 +753,7 @@ document.getElementById('hamburger').addEventListener('click',function(){
       const out=document.createElement('canvas');out.width=1920;out.height=1080;
       const ctx=out.getContext('2d');
       ctx.fillStyle='#e8edf0';ctx.fillRect(0,0,1920,1080);
-      holder.querySelectorAll('.ol-layer canvas').forEach(function(cv){
+      holder.querySelectorAll('.ol-layer canvas').forEach(function(cv,li){
         if(!cv.width)return;
         const layerEl=cv.closest('.ol-layer');
         const alpha=layerEl?parseFloat(layerEl.style.opacity||'1'):1;
@@ -760,14 +762,17 @@ document.getElementById('hamburger').addEventListener('click',function(){
         let m=null;try{m=new DOMMatrixReadOnly(cv.style.transform||'none');}catch(e){}
         if(m&&!m.isIdentity)ctx.setTransform(m.a,m.b,m.c,m.d,m.e,m.f);
         else ctx.setTransform(1,0,0,1,0,0);
-        ctx.drawImage(cv,0,0);
+        ctx.filter=(li>0&&typeof beeldFilter==='function')?beeldFilter(year):'none';
+        ctx.drawImage(cv,0,0);ctx.filter='none';
       });
       ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;
       const pp=(note.points&&year&&note.points[year])?note.points[year]:null;
       const px=960+(((pp?Number(pp.x):coord[0])-coord[0])/resolution);
       const py=540-(((pp?Number(pp.y):coord[1])-coord[1])/resolution);
-      ctx.fillStyle='#9aa3ab';ctx.beginPath();ctx.moveTo(px-4,py-60);ctx.lineTo(px,py);ctx.lineTo(px+4,py-60);ctx.fill();
-      ctx.fillStyle='#d52b2b';ctx.beginPath();ctx.arc(px,py-88,26,0,7);ctx.fill();
+      ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(px-8,py-58);ctx.lineTo(px,py+2);ctx.lineTo(px+8,py-58);ctx.fill();
+      ctx.beginPath();ctx.arc(px,py-88,31,0,7);ctx.fill();
+      ctx.fillStyle='#173f66';ctx.beginPath();ctx.moveTo(px-4,py-60);ctx.lineTo(px,py);ctx.lineTo(px+4,py-60);ctx.fill();
+      ctx.beginPath();ctx.arc(px,py-88,26,0,7);ctx.fill();
       ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.ellipse(px-10,py-100,9,6,-0.6,0,7);ctx.fill();
       let labelY=36;
       if(note.title){ctx.font='bold 40px Arial';const tw=ctx.measureText(note.title).width;
@@ -1092,6 +1097,54 @@ function showGeneral(){
     setTimeout(function(){map.updateSize();},60);
   });
   setTimeout(function(){map.updateSize();},100);
+})();
+
+// ---- Helderheid en contrast per kaartjaar ----
+function getBeeld(){try{return JSON.parse(localStorage.getItem('kaartBeeld'))||{};}catch(e){return{};}}
+function beeldVoor(year){const b=getBeeld()[year];return{b:b?Number(b.b)||100:100,c:b?Number(b.c)||100:100};}
+function beeldFilter(year){const v=beeldVoor(year);return 'brightness('+v.b+'%) contrast('+v.c+'%)';}
+function applyBeeld(){
+  const year=document.getElementById('year').value;
+  const v=beeldVoor(year);
+  document.getElementById('beeldHelder').value=v.b;
+  document.getElementById('beeldContrast').value=v.c;
+  document.getElementById('beeldHelderVal').textContent=v.b+'%';
+  document.getElementById('beeldContrastVal').textContent=v.c+'%';
+  document.getElementById('beeldJaar').textContent=year.replace('_','–');
+  historicalLayer.changed();
+}
+historicalLayer.on('postrender',function(e){
+  if(e.context&&e.context.canvas)
+    e.context.canvas.style.filter=beeldFilter(document.getElementById('year').value);
+});
+(function(){
+  const wrap=document.getElementById('markerSelectWrap');
+  const sec=document.createElement('div');
+  sec.innerHTML='<h3 style="margin:10px 0 6px">Beeld kaart <span id="beeldJaar"></span></h3>'+
+   '<div class="menu-row"><label style="flex:0 0 92px">Helderheid</label>'+
+   '<input id="beeldHelder" type="range" min="50" max="150" step="1" style="flex:1;min-width:80px;padding:0">'+
+   '<span id="beeldHelderVal" class="small" style="flex:0 0 42px"></span></div>'+
+   '<div class="menu-row"><label style="flex:0 0 92px">Contrast</label>'+
+   '<input id="beeldContrast" type="range" min="50" max="150" step="1" style="flex:1;min-width:80px;padding:0">'+
+   '<span id="beeldContrastVal" class="small" style="flex:0 0 42px"></span>'+
+   '<button type="button" class="secondary" id="beeldReset">Reset</button></div>';
+  wrap.after(sec);
+  function save(){
+    const year=document.getElementById('year').value;
+    const all=getBeeld();
+    all[year]={b:Number(document.getElementById('beeldHelder').value),
+               c:Number(document.getElementById('beeldContrast').value)};
+    localStorage.setItem('kaartBeeld',JSON.stringify(all));
+    applyBeeld();
+  }
+  document.getElementById('beeldHelder').addEventListener('input',save);
+  document.getElementById('beeldContrast').addEventListener('input',save);
+  document.getElementById('beeldReset').addEventListener('click',function(){
+    const all=getBeeld();delete all[document.getElementById('year').value];
+    localStorage.setItem('kaartBeeld',JSON.stringify(all));applyBeeld();
+  });
+  document.getElementById('year').addEventListener('change',applyBeeld);
+  applyBeeld();
 })();
 </script>
 </body>
