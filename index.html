@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v62</title>
+<title>Historische Kaartverkenner v63</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -817,9 +817,10 @@ document.getElementById('hamburger').addEventListener('click',function(){
       const total=years.length*secPerMap;
       rec.start(250);
       const t0=performance.now();
+      let lastShown=-1;
       await new Promise(function(resolve){
-        (function frame(now){
-          const t=(now-t0)/1000;
+        const iv=setInterval(function(){
+          const t=(performance.now()-t0)/1000;
           const pos=Math.min(Math.min(t,total-0.001)/secPerMap,years.length-0.0001);
           const i=Math.floor(pos),frac=pos-i;
           ctx.globalAlpha=1;ctx.drawImage(bitmaps[i],0,0);
@@ -827,9 +828,9 @@ document.getElementById('hamburger').addEventListener('click',function(){
             ctx.globalAlpha=(frac-(1-fade/secPerMap))/(fade/secPerMap);
             ctx.drawImage(bitmaps[i+1],0,0);ctx.globalAlpha=1;
           }
-          vStatus('Opnemen: kaart '+(i+1)+' van '+years.length+'...');
-          if(t<total)requestAnimationFrame(frame);else resolve();
-        })(t0);
+          if(i!==lastShown){lastShown=i;vStatus('Opnemen: kaart '+(i+1)+' van '+years.length+'...');}
+          if(t>=total){clearInterval(iv);resolve();}
+        },100);
       });
       rec.stop();await stopped;
       bitmaps.forEach(function(b){if(b.close)b.close();});
