@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v51</title>
+<title>Historische Kaartverkenner v52</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -80,7 +80,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
   <span id="importStatus" class="small"></span>
   <div id="saved"></div>
 <h3>Kaartverschuivingen</h3><div class="menu-row"><button class="secondary" id="exportShifts">Verschuivingen exporteren</button><button class="secondary" id="importShifts">Verschuivingen importeren</button><input type="file" id="importShiftFile" accept=".json,application/json,text/plain" style="display:none"><span id="shiftStatus" class="small"></span></div></div>
-<div id="timelineBar"><div id="timelineTop"><span>Kaartjaar</span><span id="timelineYear"></span></div><input id="yearTimeline" type="range" min="0" max="30" step="1" aria-label="Kaartjaar"><div id="timelineTicks"><span>1823–1829</span><span>1900</span><span>2024</span></div></div>
+<div id="timelineBar"><div id="timelineTop"><span>Kaartjaar &nbsp;<span id="zoomLevel" class="small"></span></span><span id="timelineYear"></span></div><input id="yearTimeline" type="range" min="0" max="30" step="1" aria-label="Kaartjaar"><div id="timelineTicks"><span>1823–1829</span><span>1900</span><span>2024</span></div></div>
 <div class="toolbar">
   <select id="year" style="display:none" aria-hidden="true">
     <option value="1823_1829">1823–1829</option>
@@ -406,6 +406,7 @@ async function setYear(year) {
     applyShift();
     historicalLayer.setOpacity(Number(document.getElementById('opacity').value) / 100);
     historicalLayer.setVisible(true);
+    drawNotes();
     setStatus('Historische kaart ' + year + ' is als transparante laag boven OpenStreetMap ingesteld.', false);
   } catch (error) {
     console.error(error);
@@ -435,6 +436,7 @@ function showCoordinates(coordinate) {
 }
 
 map.on('singleclick', function(event) {
+  if (typeof editMarkerClick==='function' && editMarkerClick(event.coordinate)) return;
   let markerFeature = null;
   map.forEachFeatureAtPixel(event.pixel, function(feature, layer) {
     if (layer === markerLayer) { markerFeature = feature; return true; }
@@ -540,7 +542,7 @@ function drawNotes() {
   const notes = getNotes();
   box.innerHTML = '';
   notes.forEach(function(note, index) {
-    const coordinate = lonLatToRD(note.lon, note.lat);
+    const coordinate = pointForYear(note);
     const feature = new ol.Feature(new ol.geom.Point(coordinate));
     feature.set('noteIndex', index);
     markerSource.addFeature(feature);
@@ -554,6 +556,7 @@ function drawNotes() {
       'Lengtegraad: ' + Number(note.lon).toFixed(6) + '</div>' +
       '<button type="button" data-show="' + index + '">Tonen op kaart</button> ' +
       '<button type="button" class="secondary" data-video="' + index + '">Video maken</button> ' +
+      '<button type="button" class="secondary" data-edit="' + index + '">Wijzigen</button> ' +
       '<button type="button" class="secondary" data-delete="' + index + '">Verwijderen</button>' +
       '</div>';
     box.appendChild(div);
@@ -562,9 +565,9 @@ function drawNotes() {
 function showNote(index) {
   const note = getNotes()[index];
   if (!note) return;
-  const coordinate = lonLatToRD(note.lon, note.lat);
+  const coordinate = pointForYear(note);
   // Vaste, sterke vergroting bij het openen van een opgeslagen markering.
-  map.getView().animate({ center: coordinate, resolution: resolutions[12], duration: 600 });
+  map.getView().animate({ center: coordinate, zoom: (note.zoom!=null?Number(note.zoom):12), duration: 600 });
   selected = { x: Number(note.x), y: Number(note.y), lat: Number(note.lat), lon: Number(note.lon) };
   selectedSource.clear();
   selectedSource.addFeature(new ol.Feature(new ol.geom.Point(coordinate)));
@@ -788,6 +791,91 @@ document.getElementById('hamburger').addEventListener('click',function(){
     const b=event.target.closest('[data-video]');
     if(b)makeVideo(Number(b.getAttribute('data-video')));
   });
+})();
+
+// ---- Zoomniveau tonen, markering wijzigen (punt per kaart + zoomniveau) ----
+function pointForYear(note){
+  const p=(note.points&&currentYear&&note.points[currentYear])||null;
+  if(p)return [Number(p.x),Number(p.y)];
+  return lonLatToRD(note.lon,note.lat);
+}
+function updateZoomLevel(){
+  const el=document.getElementById('zoomLevel');
+  if(el)el.textContent='Zoom: '+map.getView().getZoom().toFixed(1);
+}
+map.getView().on('change:resolution',updateZoomLevel);
+updateZoomLevel();
+let editState=null;
+function editMarkerClick(coord){
+  if(!editState)return false;
+  editState.coord=coord.slice();
+  selectedSource.clear();
+  selectedSource.addFeature(new ol.Feature(new ol.geom.Point(coord)));
+  const ll=rdToLonLat(coord[0],coord[1]);
+  document.getElementById('editPointInfo').textContent=
+    'Nieuw punt voor kaart '+(currentYear||'')+': RD '+coord[0].toFixed(1)+', '+coord[1].toFixed(1)+
+    ' (GPS '+ll[1].toFixed(6)+', '+ll[0].toFixed(6)+'). Klik opnieuw om te verplaatsen, of Opslaan.';
+  return true;
+}
+(function(){
+  const box=document.createElement('div');
+  box.id='editBox';box.style.display='none';
+  box.innerHTML='<h3>Markering wijzigen</h3>'+
+    '<input id="editTitle" placeholder="Titel" style="display:block;width:95%;margin-bottom:8px">'+
+    '<textarea id="editDesc" placeholder="Aantekening" style="display:block;width:95%;height:60px;margin-bottom:8px"></textarea>'+
+    '<div class="menu-row"><label>Zoomniveau: <input id="editZoom" type="number" min="0" max="18" step="0.5" style="width:70px"></label>'+
+    '<button type="button" class="secondary" id="editZoomCurrent">Huidige zoom overnemen</button></div>'+
+    '<div id="editPointInfo" class="small" style="margin:6px 0"></div>'+
+    '<div class="small">Klik op de kaart om het markeringspunt voor de huidige kaart te verplaatsen. Wissel van kaartjaar om het punt per kaart apart in te stellen; sla daarna op. Zonder klik blijft het punt zoals het was.</div>'+
+    '<div class="menu-row" style="margin-top:8px"><button type="button" id="editSave">Opslaan</button>'+
+    '<button type="button" class="secondary" id="editCancel">Annuleren</button></div>';
+  const saved=document.getElementById('saved');
+  saved.parentNode.insertBefore(box,saved);
+  function closeEdit(){editState=null;box.style.display='none';}
+  document.getElementById('saved').addEventListener('click',function(event){
+    const b=event.target.closest('[data-edit]');if(!b)return;
+    const index=Number(b.getAttribute('data-edit'));
+    const note=getNotes()[index];if(!note)return;
+    editState={index:index,coord:null,points:Object.assign({},note.points||{})};
+    document.getElementById('editTitle').value=note.title||'';
+    document.getElementById('editDesc').value=note.description||'';
+    document.getElementById('editZoom').value=(note.zoom!=null?note.zoom:12);
+    document.getElementById('editPointInfo').textContent='Punt nog niet verplaatst voor kaart '+(currentYear||'')+'.';
+    box.style.display='block';
+    box.scrollIntoView({behavior:'smooth',block:'nearest'});
+    map.getView().animate({center:pointForYear(note),zoom:Number(document.getElementById('editZoom').value),duration:600});
+  });
+  document.getElementById('editZoomCurrent').addEventListener('click',function(){
+    document.getElementById('editZoom').value=map.getView().getZoom().toFixed(1);
+  });
+  document.getElementById('editZoom').addEventListener('change',function(){
+    map.getView().animate({zoom:Number(this.value),duration:400});
+  });
+  // punt onthouden per kaartjaar zodra van jaar wordt gewisseld tijdens wijzigen
+  document.getElementById('year').addEventListener('change',function(){
+    if(editState&&editState.coord&&editState.year){
+      const ll=rdToLonLat(editState.coord[0],editState.coord[1]);
+      editState.points[editState.year]={x:editState.coord[0],y:editState.coord[1],lat:ll[1],lon:ll[0]};
+      editState.coord=null;
+    }
+    if(editState)editState.year=this.value;
+  });
+  document.getElementById('editSave').addEventListener('click',function(){
+    if(!editState)return;
+    if(editState.coord){
+      const ll=rdToLonLat(editState.coord[0],editState.coord[1]);
+      editState.points[currentYear]={x:editState.coord[0],y:editState.coord[1],lat:ll[1],lon:ll[0]};
+    }
+    const notes=getNotes();const note=notes[editState.index];if(!note){closeEdit();return;}
+    note.title=document.getElementById('editTitle').value;
+    note.description=document.getElementById('editDesc').value;
+    note.zoom=Number(document.getElementById('editZoom').value);
+    note.points=editState.points;
+    localStorage.setItem(storageKey,JSON.stringify(notes));
+    closeEdit();drawNotes();
+    document.getElementById('importStatus').textContent='Markering opgeslagen.';
+  });
+  document.getElementById('editCancel').addEventListener('click',closeEdit);
 })();
 </script>
 </body>
