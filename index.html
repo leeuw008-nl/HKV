@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v65</title>
+<title>Historische Kaartverkenner v66</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -1101,8 +1101,8 @@ function showGeneral(){
 
 // ---- Helderheid en contrast per kaartjaar ----
 function getBeeld(){try{return JSON.parse(localStorage.getItem('kaartBeeld'))||{};}catch(e){return{};}}
-function beeldVoor(year){const b=getBeeld()[year];return{b:b?Number(b.b)||100:100,c:b?Number(b.c)||100:100};}
-function beeldFilter(year){const v=beeldVoor(year);return 'brightness('+v.b+'%) contrast('+v.c+'%)';}
+function beeldVoor(year){const b=getBeeld()[year];return{b:b?Number(b.b)||100:100,c:b?Number(b.c)||100:100,m:b?Number(b.m)||100:100};}
+function beeldFilter(year){const v=beeldVoor(year);return 'url(#midtoneFilter) brightness('+v.b+'%) contrast('+v.c+'%)';}
 function applyBeeld(){
   const year=document.getElementById('year').value;
   const v=beeldVoor(year);
@@ -1110,6 +1110,10 @@ function applyBeeld(){
   document.getElementById('beeldContrast').value=v.c;
   document.getElementById('beeldHelderVal').textContent=v.b+'%';
   document.getElementById('beeldContrastVal').textContent=v.c+'%';
+  document.getElementById('beeldMidden').value=v.m;
+  document.getElementById('beeldMiddenVal').textContent=v.m+'%';
+  document.querySelectorAll('#midtoneFilter feFuncR,#midtoneFilter feFuncG,#midtoneFilter feFuncB')
+    .forEach(function(f){f.setAttribute('exponent',(100/v.m).toFixed(3));});
   document.getElementById('beeldJaar').textContent=year.replace('_','–');
   historicalLayer.changed();
 }
@@ -1127,18 +1131,28 @@ historicalLayer.on('postrender',function(e){
    '<div class="menu-row"><label style="flex:0 0 92px">Contrast</label>'+
    '<input id="beeldContrast" type="range" min="50" max="150" step="1" style="flex:1;min-width:80px;padding:0">'+
    '<span id="beeldContrastVal" class="small" style="flex:0 0 42px"></span>'+
-   '<button type="button" class="secondary" id="beeldReset">Reset</button></div>';
+   '<button type="button" class="secondary" id="beeldReset">Reset</button></div>'+
+   '<div class="menu-row"><label style="flex:0 0 92px">Middentoon</label>'+
+   '<input id="beeldMidden" type="range" min="50" max="150" step="1" style="flex:1;min-width:80px;padding:0">'+
+   '<span id="beeldMiddenVal" class="small" style="flex:0 0 42px"></span></div>'+
+   '<svg width="0" height="0" style="position:absolute"><filter id="midtoneFilter">'+
+   '<feComponentTransfer><feFuncR type="gamma" amplitude="1" exponent="1" offset="0"/>'+
+   '<feFuncG type="gamma" amplitude="1" exponent="1" offset="0"/>'+
+   '<feFuncB type="gamma" amplitude="1" exponent="1" offset="0"/>'+
+   '</feComponentTransfer></filter></svg>';
   wrap.after(sec);
   function save(){
     const year=document.getElementById('year').value;
     const all=getBeeld();
     all[year]={b:Number(document.getElementById('beeldHelder').value),
-               c:Number(document.getElementById('beeldContrast').value)};
+               c:Number(document.getElementById('beeldContrast').value),
+               m:Number(document.getElementById('beeldMidden').value)};
     localStorage.setItem('kaartBeeld',JSON.stringify(all));
     applyBeeld();
   }
   document.getElementById('beeldHelder').addEventListener('input',save);
   document.getElementById('beeldContrast').addEventListener('input',save);
+  document.getElementById('beeldMidden').addEventListener('input',save);
   document.getElementById('beeldReset').addEventListener('click',function(){
     const all=getBeeld();delete all[document.getElementById('year').value];
     localStorage.setItem('kaartBeeld',JSON.stringify(all));applyBeeld();
