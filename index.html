@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v55</title>
+<title>Historische Kaartverkenner v56</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -66,6 +66,10 @@ header{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #shiftBar{flex-wrap:wrap;white-space:nowrap}
 #shiftReadout{flex:0 0 100%;order:99}
 #shiftBar button{flex:0 0 auto}
+
+#menuControls{position:sticky;bottom:0;background:#fff;border-top:2px solid #173f66;margin:12px -12px -12px;padding:0 0 4px;z-index:5}
+#menuControls .toolbar{padding:6px 10px}
+#markerSelect{width:100%;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -561,6 +565,7 @@ function markerShiftSummary(note){
     .join(' · ');
 }
 function drawNotes() {
+  if(typeof refreshMarkerSelect==='function')setTimeout(refreshMarkerSelect,0);
   markerSource.clear();
   const box = document.getElementById('saved');
   const notes = getNotes();
@@ -978,6 +983,47 @@ document.addEventListener('click',function(event){
     applyShift();updateEditShiftInfo();
   });
 });
+
+// ---- Pulldown markering kiezen + bediening onderin het menu ----
+function refreshMarkerSelect(){
+  const sel=document.getElementById('markerSelect');if(!sel)return;
+  const cur=sel.value;
+  sel.innerHTML='<option value="">Algemeen</option>';
+  getNotes().forEach(function(note,i){
+    const o=document.createElement('option');o.value=String(i);
+    o.textContent=note.title||('Markering '+(i+1));sel.appendChild(o);
+  });
+  if(cur!==''&&Number(cur)<getNotes().length)sel.value=cur;
+}
+(function(){
+  const menu=document.getElementById('menu');
+  const wrap=document.createElement('div');
+  wrap.innerHTML='<h3>Markeringen:</h3><select id="markerSelect" aria-label="Markering kiezen"></select>'+
+    '<div class="small" id="markerSelectInfo">Algemeen: de bediening onderin werkt op de algemene kaartverschuiving.</div>';
+  menu.insertBefore(wrap,menu.firstChild);
+  // bediening van boven de kaart naar onderin het menu (dicht bij de kaart)
+  const controls=document.createElement('div');controls.id='menuControls';
+  controls.appendChild(document.getElementById('timelineBar'));
+  document.querySelectorAll('body > .toolbar').forEach(function(t){controls.appendChild(t);});
+  menu.appendChild(controls);
+  refreshMarkerSelect();
+  document.getElementById('markerSelect').addEventListener('change',function(){
+    const info=document.getElementById('markerSelectInfo');
+    if(this.value===''){
+      const cancel=document.getElementById('editCancel');
+      if(cancel&&document.getElementById('editBox').style.display!=='none')cancel.click();
+      activeMarkerIndex=null;applyShift();updateShiftReadout();
+      info.textContent='Algemeen: de bediening onderin werkt op de algemene kaartverschuiving.';
+      return;
+    }
+    const index=Number(this.value);
+    const note=getNotes()[index];if(!note)return;
+    info.textContent='Markering "'+(note.title||('Markering '+(index+1)))+
+      '": velden hieronder, bediening onderin werkt op deze markering.';
+    const btn=document.querySelector('[data-edit="'+index+'"]');
+    if(btn)btn.click();
+  });
+})();
 </script>
 </body>
 </html>
