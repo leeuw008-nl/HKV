@@ -1,4 +1,4 @@
-const CACHE = 'kaartverkenner-v74';
+const CACHE = 'kaartverkenner-v75';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-180.png',
   'https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css',
   'https://cdn.jsdelivr.net/npm/ol@10.6.1/dist/ol.js',

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v74</title>
+<title>Historische Kaartverkenner v75</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -944,7 +944,9 @@ document.getElementById('hamburger').addEventListener('click',function(){
       ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.ellipse(px-10,py-100,9,6,-0.6,0,7);ctx.fill();
       let labelY=36;
       ctx.font='bold 64px Arial';const w=ctx.measureText(label).width;
-      ctx.fillStyle='rgba(23,63,102,.88)';
+      ctx.fillStyle='#fff';
+      ctx.beginPath();ctx.roundRect(30,labelY-6,w+60,96,18);ctx.fill();
+      ctx.fillStyle='rgba(23,63,102,.95)';
       ctx.beginPath();ctx.roundRect(36,labelY,w+48,84,14);ctx.fill();
       ctx.fillStyle='#fff';ctx.fillText(label,60,labelY+58);
       return out;
@@ -980,7 +982,10 @@ document.getElementById('hamburger').addEventListener('click',function(){
       out.width=cols*tw+(cols-1)*gap+2*margin;
       out.height=header+rows*th+(rows-1)*gap+2*margin;
       const ctx=out.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,out.width,out.height);
-      const kop=[note.title,note.description].filter(function(t){return t&&String(t).trim();}).join(' - ');
+      const kopTitel=(document.getElementById('editBox').style.display!=='none'&&document.getElementById('editTitle').value)||note.title;
+      const kopAant=(document.getElementById('editBox').style.display!=='none'&&document.getElementById('editDesc').value)||note.description;
+      const kop=[kopTitel,kopAant].map(function(t){return String(t||'').replace(/\s+/g,' ').trim();})
+        .filter(function(t){return t;}).join(' - ');
       if(kop){
         let fs=64;ctx.textAlign='center';ctx.textBaseline='middle';
         do{ctx.font='bold '+fs+'px Arial';fs-=4;}while(ctx.measureText(kop).width>out.width-80&&fs>24);
