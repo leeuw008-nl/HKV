@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v73</title>
+<title>Historische Kaartverkenner v74</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -943,9 +943,6 @@ document.getElementById('hamburger').addEventListener('click',function(){
       ctx.beginPath();ctx.arc(px,py-88,26,0,7);ctx.fill();
       ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.ellipse(px-10,py-100,9,6,-0.6,0,7);ctx.fill();
       let labelY=36;
-      if(note.title){ctx.font='bold 40px Arial';const tw=ctx.measureText(note.title).width;
-        ctx.fillStyle='rgba(23,63,102,.88)';ctx.beginPath();ctx.roundRect(36,labelY,tw+44,66,12);ctx.fill();
-        ctx.fillStyle='#fff';ctx.fillText(note.title,58,labelY+46);labelY+=78;}
       ctx.font='bold 64px Arial';const w=ctx.measureText(label).width;
       ctx.fillStyle='rgba(23,63,102,.88)';
       ctx.beginPath();ctx.roundRect(36,labelY,w+48,84,14);ctx.fill();
