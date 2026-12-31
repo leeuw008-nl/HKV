@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v76</title>
+<title>Historische Kaartverkenner v77</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -977,7 +977,7 @@ document.getElementById('hamburger').addEventListener('click',function(){
       vmap.setTarget(null);holder.remove();
       const cols=Math.min(4,shots.length);
       const rows=Math.ceil(shots.length/cols);
-      const tw=1280,th=720,gap=32,margin=32,rand=6,header=150;
+      const tw=1280,th=720,gap=32,margin=52,rand=6,header=150;
       const out=document.createElement('canvas');
       out.width=cols*tw+(cols-1)*gap+2*margin;
       out.height=header+rows*th+(rows-1)*gap+2*margin;
@@ -998,7 +998,7 @@ document.getElementById('hamburger').addEventListener('click',function(){
         ctx.drawImage(shot,x,y,tw,th);
       });
       ctx.strokeStyle='#000';ctx.lineWidth=rand;
-      ctx.strokeRect(rand/2,rand/2,out.width-rand,out.height-rand);
+      ctx.strokeRect(20+rand/2,20+rand/2,out.width-40-rand,out.height-40-rand);
       const name='kaartfoto-'+(note.title||'markering').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')+'.jpg';
       const url=out.toDataURL('image/jpeg',0.9);
       const a=document.createElement('a');a.href=url;a.download=name;a.click();
