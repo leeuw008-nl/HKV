@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v68</title>
+<title>Historische Kaartverkenner v69</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -709,6 +709,8 @@ document.getElementById('hamburger').addEventListener('click',function(){
   sec.innerHTML='<h3>Video oud &rarr; nieuw</h3>'+
     '<div class="menu-row"><label>Tijd per kaart (sec): <input id="videoSecPerMap" type="number" min="0.5" max="15" step="0.5" value="2" style="width:70px"></label></div>'+
     '<div class="small">Kies bij een markering hierboven &quot;Video maken&quot;. Eerst worden alle kaartjaren ingeladen, daarna wordt opgenomen in 1920&times;1080. Het zoomniveau van de kaart op dat moment wordt gebruikt, dus zoom eerst zoals je de video wilt hebben.</div>'+
+    '<details style="margin-top:6px"><summary style="cursor:pointer;font-weight:bold;color:#173f66">Kaarten uitsluiten (video en foto)</summary>'+
+    '<div id="uitsluitBox" style="display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px"></div></details>'+
     '<div id="videoStatus" class="small" style="margin-top:6px"></div>';
   menu.appendChild(sec);
   const vStatus=function(t){document.getElementById('videoStatus').innerHTML=t;};
@@ -738,7 +740,9 @@ document.getElementById('hamburger').addEventListener('click',function(){
     if(!window.MediaRecorder){alert('Video opnemen wordt door deze browser niet ondersteund.');return;}
     busy=true;
     const secPerMap=Math.max(0.5,Number(document.getElementById('videoSecPerMap').value)||2);
-    const years=Object.keys(services).sort(function(a,b){return parseInt(a,10)-parseInt(b,10);});
+    const uit=JSON.parse(localStorage.getItem('kaartUitsluiten')||'[]');
+    const years=Object.keys(services).filter(function(y){return uit.indexOf(y)<0;}).sort(function(a,b){return parseInt(a,10)-parseInt(b,10);});
+    if(!years.length){alert('Alle kaarten zijn uitgesloten.');return;}
     const coord=lonLatToRD(note.lon,note.lat);
     const resolution=map.getView().getResolution();
     const histOpacity=Number(document.getElementById('opacity').value)/100;
@@ -877,6 +881,121 @@ document.getElementById('hamburger').addEventListener('click',function(){
       holder.remove();busy=false;
     }
   }
+
+  async function makePhoto(index){
+    if(busy)return;
+    const note=getNotes()[index]; if(!note)return;
+    busy=true;
+    const uit=JSON.parse(localStorage.getItem('kaartUitsluiten')||'[]');
+    const years=Object.keys(services).filter(function(y){return uit.indexOf(y)<0;})
+      .sort(function(a,b){return parseInt(a,10)-parseInt(b,10);});
+    if(!years.length){alert('Alle kaarten zijn uitgesloten.');busy=false;return;}
+    const coord=lonLatToRD(note.lon,note.lat);
+    const resolution=map.getView().getResolution();
+    const histOpacity=Number(document.getElementById('opacity').value)/100;
+    const holder=document.createElement('div');
+    holder.style.cssText='position:fixed;left:-10000px;top:0;width:1920px;height:1080px;';
+    document.body.appendChild(holder);
+    const base=new ol.layer.Tile({source:isLocalFile?baseLayer.getSource():new ol.source.OSM()});
+    const vmap=new ol.Map({target:holder,layers:[base],pixelRatio:1,controls:[],
+      view:new ol.View({projection:rdProjection,center:coord,resolutions:resolutions,resolution:resolution,constrainResolution:true})});
+    // composite is defined inside makeVideo; rebuild via same drawing by reusing makeVideo internals is not possible,
+    // so photo uses its own copy below (kept in sync)
+    function composite(label,year){
+      vmap.renderSync();
+      const out=document.createElement('canvas');out.width=1920;out.height=1080;
+      const ctx=out.getContext('2d');
+      ctx.fillStyle='#e8edf0';ctx.fillRect(0,0,1920,1080);
+      holder.querySelectorAll('.ol-layer canvas').forEach(function(cv,li){
+        if(!cv.width)return;
+        const layerEl=cv.closest('.ol-layer');
+        const alpha=layerEl?parseFloat(layerEl.style.opacity||'1'):1;
+        if(!(alpha>0))return;
+        ctx.globalAlpha=alpha;
+        let m=null;try{m=new DOMMatrixReadOnly(cv.style.transform||'none');}catch(e){}
+        if(m&&!m.isIdentity)ctx.setTransform(m.a,m.b,m.c,m.d,m.e,m.f);
+        else ctx.setTransform(1,0,0,1,0,0);
+        let src=cv;
+        const allCv=holder.querySelectorAll('.ol-layer canvas');
+        const isHist=(allCv.length>1)?(li===allCv.length-1):true;
+        if(isHist&&typeof beeldVoor==='function'){
+          const bv=beeldVoor(year);
+          if(bv.b!==100||bv.c!==100||bv.m!==100){
+            const tmp=document.createElement('canvas');tmp.width=cv.width;tmp.height=cv.height;
+            const tctx=tmp.getContext('2d');tctx.drawImage(cv,0,0);
+            const img=tctx.getImageData(0,0,tmp.width,tmp.height),d=img.data;
+            const lut=new Uint8ClampedArray(256),exp=100/bv.m;
+            for(let k=0;k<256;k++){let v=k*(bv.b/100);v=(v-128)*(bv.c/100)+128;
+              v=Math.max(0,Math.min(255,v));lut[k]=Math.round(255*Math.pow(v/255,exp));}
+            for(let k=0;k<d.length;k+=4){d[k]=lut[d[k]];d[k+1]=lut[d[k+1]];d[k+2]=lut[d[k+2]];}
+            tctx.putImageData(img,0,0);src=tmp;
+          }
+        }
+        ctx.drawImage(src,0,0);
+      });
+      ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;
+      const pp=(note.points&&year&&note.points[year])?note.points[year]:null;
+      const px=960+(((pp?Number(pp.x):coord[0])-coord[0])/resolution);
+      const py=540-(((pp?Number(pp.y):coord[1])-coord[1])/resolution);
+      ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(px-8,py-58);ctx.lineTo(px,py+2);ctx.lineTo(px+8,py-58);ctx.fill();
+      ctx.beginPath();ctx.arc(px,py-88,31,0,7);ctx.fill();
+      ctx.fillStyle='#173f66';ctx.beginPath();ctx.moveTo(px-4,py-60);ctx.lineTo(px,py);ctx.lineTo(px+4,py-60);ctx.fill();
+      ctx.beginPath();ctx.arc(px,py-88,26,0,7);ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.ellipse(px-10,py-100,9,6,-0.6,0,7);ctx.fill();
+      let labelY=36;
+      if(note.title){ctx.font='bold 40px Arial';const tw=ctx.measureText(note.title).width;
+        ctx.fillStyle='rgba(23,63,102,.88)';ctx.beginPath();ctx.roundRect(36,labelY,tw+44,66,12);ctx.fill();
+        ctx.fillStyle='#fff';ctx.fillText(note.title,58,labelY+46);labelY+=78;}
+      ctx.font='bold 64px Arial';const w=ctx.measureText(label).width;
+      ctx.fillStyle='rgba(23,63,102,.88)';
+      ctx.beginPath();ctx.roundRect(36,labelY,w+48,84,14);ctx.fill();
+      ctx.fillStyle='#fff';ctx.fillText(label,60,labelY+58);
+      return out;
+    }
+    try{
+      vStatus('Foto: kaarten inladen: achtergrond...');
+      vmap.renderSync();await waitTiles(base.getSource());
+      const shots=[];
+      for(let i=0;i<years.length;i++){
+        const year=years[i];
+        vStatus('Foto: kaarten inladen: '+(i+1)+' van '+years.length+' ('+year.replace('_','–')+')...');
+        const resp=await fetch(wmtsCapabilitiesUrl(services[year]));
+        const caps=new ol.format.WMTSCapabilities().read(await resp.text());
+        const opts=ol.source.WMTS.optionsFromCapabilities(caps,{layer:'Historische_tijdreis_'+year,matrixSet:'default028mm',style:'default'});
+        opts.projection=rdProjection;opts.crossOrigin='anonymous';
+        const sh=getShift(year);const msh=(note.shifts&&note.shifts[year])||{dx:0,dy:0};sh.dx+=Number(msh.dx)||0;sh.dy+=Number(msh.dy)||0;
+        if(sh.dx||sh.dy){
+          const grid=opts.tileGrid,origin=grid.getOrigin(0);
+          opts.tileGrid=new ol.tilegrid.WMTS({origin:[origin[0]+sh.dx,origin[1]+sh.dy],
+            resolutions:grid.getResolutions(),matrixIds:grid.getMatrixIds(),tileSize:grid.getTileSize(0)});
+        }
+        const layer=new ol.layer.Tile({source:new ol.source.WMTS(opts),opacity:histOpacity});
+        vmap.addLayer(layer);vmap.renderSync();
+        await waitTiles(layer.getSource());vmap.renderSync();
+        shots.push(composite(year.replace('_','–'),year));
+        vmap.removeLayer(layer);
+      }
+      vmap.setTarget(null);holder.remove();
+      const cols=Math.ceil(Math.sqrt(shots.length*16/9));
+      const rows=Math.ceil(shots.length/cols);
+      const tw=640,th=360;
+      const out=document.createElement('canvas');out.width=cols*tw;out.height=rows*th;
+      const ctx=out.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,out.width,out.height);
+      shots.forEach(function(shot,i){
+        ctx.drawImage(shot,(i%cols)*tw,Math.floor(i/cols)*th,tw,th);
+      });
+      const name='kaartfoto-'+(note.title||'markering').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-')+'.png';
+      const url=out.toDataURL('image/png');
+      const a=document.createElement('a');a.href=url;a.download=name;a.click();
+      vStatus('Foto klaar ('+shots.length+' kaarten, '+out.width+'×'+out.height+' PNG). Niet automatisch gedownload? <a href="'+url+'" download="'+name+'">Download hier</a>');
+    }catch(e){
+      vStatus('Foto maken mislukt: '+e.message);
+    }finally{
+      try{vmap.setTarget(null);}catch(e){}
+      holder.remove();busy=false;
+    }
+  }
+  window.makeKaartFoto=makePhoto;
   document.getElementById('saved').addEventListener('click',function(event){
     const b=event.target.closest('[data-video]');
     if(b)makeVideo(Number(b.getAttribute('data-video')));
@@ -1081,12 +1200,17 @@ function showGeneral(){
   const actions=document.createElement('div');actions.className='menu-row';actions.style.marginTop='8px';
   actions.innerHTML='<button type="button" class="secondary" id="selShow">Tonen op kaart</button>'+
     '<button type="button" class="secondary" id="selVideo">Video maken</button>'+
+    '<button type="button" class="secondary" id="selPhoto">Foto maken</button>'+
     '<button type="button" class="secondary" id="selDelete">Verwijderen</button>';
   editBox.appendChild(actions);
   function selectedIndex(){const v=document.getElementById('markerSelect').value;return v===''?null:Number(v);}
   actions.addEventListener('click',function(e){
     const i=selectedIndex();if(i===null)return;
     const mapBtn={selShow:'data-show',selVideo:'data-video',selDelete:'data-delete'};
+    if(e.target.id==='selPhoto'){
+      document.getElementById('videoStatus').textContent='Foto starten: kaarten inladen...';
+      if(window.makeKaartFoto)window.makeKaartFoto(i);return;
+    }
     const attr=mapBtn[e.target.id];if(!attr)return;
     const btn=document.querySelector('['+attr+'="'+i+'"]');
     if(e.target.id==='selVideo')document.getElementById('videoStatus').textContent='Video starten: kaarten inladen...';
@@ -1178,6 +1302,24 @@ historicalLayer.on('postrender',function(e){
   });
   document.getElementById('year').addEventListener('change',applyBeeld);
   applyBeeld();
+})();
+
+// ---- Kaarten uitsluiten voor video en foto ----
+(function(){
+  const box=document.getElementById('uitsluitBox');if(!box)return;
+  const uit=JSON.parse(localStorage.getItem('kaartUitsluiten')||'[]');
+  Object.keys(services).sort(function(a,b){return parseInt(a,10)-parseInt(b,10);}).forEach(function(year){
+    const lab=document.createElement('label');
+    lab.style.cssText='display:flex;align-items:center;gap:4px;font-size:13px';
+    const cb=document.createElement('input');cb.type='checkbox';cb.value=year;
+    cb.checked=uit.indexOf(year)>=0;
+    cb.addEventListener('change',function(){
+      const cur=Array.from(box.querySelectorAll('input:checked')).map(function(x){return x.value;});
+      localStorage.setItem('kaartUitsluiten',JSON.stringify(cur));
+    });
+    lab.appendChild(cb);lab.appendChild(document.createTextNode(year.replace('_','–')));
+    box.appendChild(lab);
+  });
 })();
 </script>
 </body>
