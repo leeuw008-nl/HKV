@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Historische Kaartverkenner v69</title>
+<title>Historische Kaartverkenner v70</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#173f66">
@@ -976,7 +976,7 @@ document.getElementById('hamburger').addEventListener('click',function(){
         vmap.removeLayer(layer);
       }
       vmap.setTarget(null);holder.remove();
-      const cols=Math.ceil(Math.sqrt(shots.length*16/9));
+      const cols=Math.min(4,shots.length);
       const rows=Math.ceil(shots.length/cols);
       const tw=640,th=360;
       const out=document.createElement('canvas');out.width=cols*tw;out.height=rows*th;
